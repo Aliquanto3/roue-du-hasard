@@ -8,6 +8,8 @@
  * - `regles` (5.3) : `[fabriqueRegles]`
  * - `slm` (5.6, branché en 5.7) : `[creerEtageSlm]` (lit `urlOllama` et `modele`) ; inactif sans `--modele`, donc aucun appel réseau par défaut
  * - `decision` (5.10) : `[fabriqueDecision]`
+ * - moteurs combinés (5.8), étages dans l'ordre de la cascade : `regles+decision`, `regles+slm`,
+ *   `regles+decision+slm`
  */
 import { fabriqueRegles } from '../chat/regles';
 import { creerEtageDecision } from '../chat/decision';
@@ -34,7 +36,16 @@ export const MOTEURS: Readonly<Record<string, readonly FabriqueEtage[]>> = {
   regles: [fabriqueRegles],
   slm: [creerEtageSlm],
   decision: [fabriqueDecisionBanc],
+  'regles+decision': [fabriqueRegles, fabriqueDecisionBanc],
+  'regles+slm': [fabriqueRegles, creerEtageSlm],
+  'regles+decision+slm': [fabriqueRegles, fabriqueDecisionBanc, creerEtageSlm],
 };
+
+/** Modèle de l'étage 2 par défaut (spec 5.10). */
+export const MODELE_DECISION_DEFAUT = 'tev1:0.8b';
+
+/** Étages d'un moteur, dans l'ordre : `regles+decision+slm` donne `['regles', 'decision', 'slm']`. */
+export const etagesDuMoteur = (nom: string): string[] => nom.split('+');
 
 /** Moteurs prévus, pas encore livrés, avec la story qui les apporte. */
 export const MOTEURS_A_VENIR: Readonly<Record<string, string>> = {};
