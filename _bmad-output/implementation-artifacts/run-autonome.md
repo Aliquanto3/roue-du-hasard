@@ -26,6 +26,7 @@ Au plus 2 stories en développement à la fois
 | V3b | 5.10 (mixte) | 5.10 ← 5.6 |
 | V4 | 5.7 | 5.7 ← 5.5 ; 5.7 ← 5.6 |
 | V5 | 5.8 (mixte) | 5.8 ← 5.7 ; 5.8 ← 5.10 |
+| V5b | 5.11 | 5.11 ← 5.8 |
 | V6 | 5.9 (humaine) | 5.9 ← 5.8 |
 
 ## Sprint 5 — Supports et projection (V1.2)
@@ -255,3 +256,9 @@ Ordre de reprise :
 - 2026-12-21 10:23 · run · attente humaine · décisions 5.8 : cascade par défaut (regles + lfm3:1.7b réfléchi, sans étage 2), délai 25 s ou 8 s, seuil de déploiement (150 verdicts, 85 %, zéro destructive sans confirmation, p95 sous le délai), story de confirmation de toute suppression issue d'un modèle ·
 - 2026-12-21 10:35 · 5.8 · décision · Anaël : 1 cascade règles + lfm3:1.7b réfléchi, sans étage 2 ; 2 délai SLM gardé à 8 s ; 3 seuil de déploiement accepté (150 verdicts, 85 %, zéro destructive sans confirmation, p95 sous le délai), chat en règles seules par défaut d'ici là ; 4 confirmation de toute suppression issue d'un modèle ·
 - 2026-12-21 10:35 · 5.11 · décision · story 5.11 créée (fiche docs/specs/5.11-reglages-retenus.md) : confirmation des suppressions d'un modèle, réglage Réflexion, décisions consignées ; à risque, fiche relue avant le code ·
+- 2026-12-21 11:34 · 5.11 · second-avis · fiche relue avant le code : 2 high (origine perdue après clarification d'un modèle, 400 sur think sans repli), 5 medium ; fiche corrigée ·
+- 2026-12-21 11:34 · 5.11 · dev · fini (Opus), PR #49 : origine obligatoire dans planifier, supprimer et renommer d'un modèle confirmés, réglage Réflexion, repli sans think, compteurs du banc ; 893 tests, 50 E2E chat Chromium ; roue-chat.html 168 Ko · 70ba18c
+- 2026-12-21 11:34 · 5.11 · second-avis · 0 high, 1 medium (400 d'une autre cause pris pour un refus de réflexion), 5 low · 70ba18c
+- 2026-12-21 11:34 · 5.11 · review · Opus : point central confirmé (aucune suppression d'un modèle sans confirmation) ; medium corrigé (refus retenu seulement si le rejeu sans think réussit) ; E2E case à cocher sous WebKit macOS (Alt+Tab) · d683b84
+- 2026-12-21 11:34 · 5.11 · CI · verte 10/10 (macOS Chromium relancé, sans runner) · d683b84
+- 2026-12-21 11:34 · 5.11 · fusion · PR #49 fusionnée (accord d'Anaël sur CI verte) · 4832702
