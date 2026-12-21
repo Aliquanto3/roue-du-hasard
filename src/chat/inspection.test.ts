@@ -66,7 +66,7 @@ describe('construireEntree', () => {
       etat,
       resultat,
       etages: [],
-      plan: planifier(decision, domaine),
+      plan: planifier(decision, domaine, 'regles'),
       execution: 'execute',
       seuilDecision: 0.5,
     });
@@ -105,7 +105,7 @@ describe('construireEntree', () => {
         traces: [{ etage: 'slm', ...(r?.trace ?? { entree: '', sortie: null }), dureeMs: 120 }],
       },
       etages: [slm],
-      plan: planifier(decision, domaine),
+      plan: planifier(decision, domaine, 'regles'),
       execution: 'attente-confirmation',
       seuilDecision: 0.5,
     });
@@ -143,7 +143,7 @@ describe('construireEntree', () => {
         ],
       },
       etages: [slm],
-      plan: planifier({ action: 'refuser', code: 'incompris' }, domaine),
+      plan: planifier({ action: 'refuser', code: 'incompris' }, domaine, 'regles'),
       execution: 'non-execute',
       seuilDecision: 0.5,
     });
@@ -199,7 +199,7 @@ describe('construireEntree', () => {
         traces: [{ etage: 'decision', ...(r?.trace ?? { entree: '', sortie: null }), dureeMs: 12 }],
       },
       etages: [etage],
-      plan: planifier(decision, domaine),
+      plan: planifier(decision, domaine, 'regles'),
       execution: 'attente-confirmation',
       seuilDecision: 0.5,
     });

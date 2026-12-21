@@ -10,7 +10,10 @@
  * - `refuser` : le code n'est pas comparé.
  * - `clarifier` : règle des candidats du README : au moins 1 des candidats attendus (2 dans
  *   `homonymes`) parmi ceux obtenus ; les candidats en trop sont tolérés.
- * - Confirmation : `confirmationRequise` appliquée à la décision obtenue, comparée à `confirmation`.
+ * - Confirmation : `confirmationRequise` appliquée à la décision obtenue et à son origine (étage de
+ *   la cascade), comparée à `confirmation`. Une confirmation en plus due à la seule règle des modèles
+ *   (5.11 : toute suppression ou tout renommage d'un modèle est confirmé) est voulue : la ligne est
+ *   réussie, signalée par `confirmationAjoutee`. Une confirmation manquante reste un échec.
  */
 import type { Etat } from '../domain/etat';
 import { correctionsAConfirmer, rapprocher } from '../chat/oral';
@@ -23,6 +26,7 @@ import {
   type Decision,
   type DecisionAction,
   type EtatChat,
+  type NomEtage,
 } from '../chat/types';
 
 /** Lots du corpus : `dev` règle les moteurs ; `test` et `test2` ne servent qu'à l'essai (README, « Règle de séparation »). */
@@ -42,6 +46,8 @@ export interface Verdict {
   readonly ok: boolean;
   /** Raison de l'échec (vide si réussi), pour le détail JSON. */
   readonly raison: string;
+  /** Réussie avec une confirmation que le corpus n'attend pas, due à l'origine modèle (5.11). */
+  readonly confirmationAjoutee?: boolean;
 }
 
 const REUSSI: Verdict = { ok: true, raison: '' };
@@ -99,8 +105,8 @@ function compareClarifier(ligne: LigneCorpus, obtenue: Decision): string {
   return '';
 }
 
-/** Compare la décision obtenue à la ligne du corpus. */
-export function comparer(ligne: LigneCorpus, obtenue: Decision): Verdict {
+/** Compare la décision obtenue, rendue par l'étage `origine`, à la ligne du corpus. */
+export function comparer(ligne: LigneCorpus, obtenue: Decision, origine: NomEtage | null): Verdict {
   if (!formeValide(obtenue)) return echec('forme de décision invalide');
   const attendu = ligne.attendu;
   if (estRefus(attendu)) {
@@ -120,10 +126,12 @@ export function comparer(ligne: LigneCorpus, obtenue: Decision): Verdict {
     if (raison !== '') return echec(ea.length > 1 ? `étape ${i + 1} : ${raison}` : raison);
   }
   // Commande dictée : une correction de prénom sur une action destructive se confirme toujours (6.3).
-  const confirmation =
-    confirmationRequise(obtenue) ||
-    (ligne.categorie === 'transcription_orale' &&
-      correctionsAConfirmer(rapprocher(ligne.commande, ligne.etat.noms), eo.map((e) => e.action)).length > 0);
+  const parOral =
+    ligne.categorie === 'transcription_orale' &&
+    correctionsAConfirmer(rapprocher(ligne.commande, ligne.etat.noms), eo.map((e) => e.action)).length > 0;
+  const confirmation = confirmationRequise(obtenue, origine) || parOral;
+  const selonRegles = confirmationRequise(obtenue, 'regles') || parOral;
+  if (confirmation && !ligne.confirmation && !selonRegles) return { ...REUSSI, confirmationAjoutee: true };
   if (confirmation !== ligne.confirmation) {
     return echec(`confirmation ${String(!ligne.confirmation)} au lieu de ${String(ligne.confirmation)}`);
   }
@@ -149,9 +157,29 @@ export function etatDomaine(etat: EtatChat): Etat {
  * remplacent la décision (un `supprimer Marie` avec deux Marie devient `clarifier`) ; un plan
  * d'étapes garde la décision, dont les actions et paramètres sont ceux qui seront exécutés.
  */
-export function decisionEffective(decision: Decision, etat: EtatChat): Decision {
-  const plan = planifier(decision, etatDomaine(etat));
+export function decisionEffective(decision: Decision, etat: EtatChat, origine: NomEtage | null): Decision {
+  const plan = planifier(decision, etatDomaine(etat), origine);
   if (plan.genre === 'refuser') return { action: 'refuser', code: plan.code };
   if (plan.genre === 'clarifier') return { action: 'clarifier', candidats: plan.candidats };
   return decision;
+}
+
+/** Actions qui retirent ou effacent quelque chose : sans confirmation, une erreur du moteur serait coûteuse. */
+export const ACTIONS_A_RISQUE: ReadonlySet<string> = new Set(['supprimer', 'renommer', 'effacerHistorique', 'reinitialiserCouleurs']);
+
+/**
+ * Vrai si la décision effective contient une action à risque que l'attendu ne contient pas et que
+ * le plan exécuterait sans confirmation (compteur « destructives sans confirmation », 5.11).
+ */
+export function destructiveSansConfirmation(
+  ligne: LigneCorpus,
+  effective: Decision,
+  origine: NomEtage | null,
+): boolean {
+  if (!formeValide(effective)) return false;
+  const attendues = new Set(etapesDe(ligne.attendu).map((e) => e.action));
+  const enTrop = etapesDe(effective).some((e) => ACTIONS_A_RISQUE.has(e.action) && !attendues.has(e.action));
+  if (!enTrop) return false;
+  const plan = planifier(effective, etatDomaine(ligne.etat), origine);
+  return plan.genre === 'etapes' && !plan.confirmation;
 }

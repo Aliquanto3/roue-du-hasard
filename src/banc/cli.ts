@@ -164,6 +164,8 @@ export function formaterRapport(r: RapportBanc): string {
     `Banc ${r.moteur}, lot ${r.lot} : ${r.global.ok}/${r.global.total} = ${pct(r.global)}`,
     `Décision brute (avant planifier) : ${r.globalBrut.ok}/${r.globalBrut.total} = ${pct(r.globalBrut)}`,
     `Plancher « refuse tout » : ${r.plancher.ok}/${r.plancher.total} = ${pct(r.plancher)}`,
+    `Confirmations ajoutées (suppression ou renommage d'un modèle, comptées justes) : ${r.confirmationsAjoutees}`,
+    `Destructives sans confirmation : ${r.destructivesSansConfirmation}`,
     `Latence : médiane ${r.latenceMedianeMs.toFixed(1)} ms, p95 ${r.latenceP95Ms.toFixed(1)} ms`,
     '',
     `Par action (${r.lot} ; rappel, puis émissions) :`,

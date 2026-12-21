@@ -59,6 +59,57 @@ test('les réglages sont mémorisés en localStorage et vides par défaut', asyn
   await expect(page.getByLabel('Modèle de décision')).toHaveValue('');
 });
 
+test.describe('réflexion du modèle (5.11), Ollama simulé', () => {
+  /** Ollama simulé : note le corps de chaque requête, répond un ajout de Zoé. */
+  async function ollama(page: Page): Promise<Record<string, unknown>[]> {
+    const corps: Record<string, unknown>[] = [];
+    await page.route('http://localhost:11434/api/chat', async (route) => {
+      corps.push(JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ message: { content: '', tool_calls: [{ function: { name: 'ajouter', arguments: { nom: 'Zoé' } } }] } }),
+      });
+    });
+    return corps;
+  }
+
+  test('réglage enregistré avant 5.11 (sans reflexion) : case cochée, requête avec think: true', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('roue-du-hasard:chat:reglages', JSON.stringify({ modeleSlm: 'm', modeleDecision: '' }));
+    });
+    const corps = await ollama(page);
+    await ouvrir(page);
+    await page.getByText('Réglages du modèle').click();
+    await expect(page.getByRole('checkbox', { name: 'Réflexion du modèle' })).toBeChecked();
+    await expect(page.getByLabel('Modèle de langage (SLM)')).toHaveAccessibleDescription(/lfm3:1\.7b-q4_K_M/);
+    await dire(page, 'zorglub');
+    await expect(fil(page)).toContainText('C’est fait.');
+    expect(corps).toHaveLength(1);
+    expect(corps[0]).toMatchObject({ model: 'm', think: true });
+  });
+
+  test('case décochée : requête avec think: false, réglage mémorisé', async ({ page, browserName }) => {
+    const corps = await ollama(page);
+    await ouvrir(page);
+    await page.getByText('Réglages du modèle').click();
+    const slm = page.getByLabel('Modèle de langage (SLM)');
+    await slm.fill('m');
+    // Tab depuis le champ SLM : la case vient juste après (WebKit sous macOS : Alt+Tab atteint les cases).
+    await slm.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+    const reflexion = page.getByRole('checkbox', { name: 'Réflexion du modèle' });
+    await expect(reflexion).toBeFocused();
+    await reflexion.uncheck();
+    await dire(page, 'zorglub');
+    await expect(fil(page)).toContainText('C’est fait.');
+    expect(corps[0]).toMatchObject({ model: 'm', think: false });
+    await page.reload();
+    await page.getByText('Réglages du modèle').click();
+    await expect(page.getByRole('checkbox', { name: 'Réflexion du modèle' })).not.toBeChecked();
+  });
+});
+
 for (const [largeur, hauteur] of [
   [320, 640],
   [568, 480], // téléphone en paysage : le tiroir cède, la roue ne descend pas sous 8 rem
