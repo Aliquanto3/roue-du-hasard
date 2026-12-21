@@ -253,3 +253,5 @@ Ordre de reprise :
 - 2026-12-21 10:23 · 5.8 · CI · relief.spec.ts:144 macOS Chromium (performance du runner, déjà vu en 5.10), vert à la relance ; 10/10 · 372a56c
 - 2026-12-21 10:23 · 5.8 · fusion · PR #48 fusionnée · 1f598e1
 - 2026-12-21 10:23 · run · attente humaine · décisions 5.8 : cascade par défaut (regles + lfm3:1.7b réfléchi, sans étage 2), délai 25 s ou 8 s, seuil de déploiement (150 verdicts, 85 %, zéro destructive sans confirmation, p95 sous le délai), story de confirmation de toute suppression issue d'un modèle ·
+- 2026-12-21 10:35 · 5.8 · décision · Anaël : 1 cascade règles + lfm3:1.7b réfléchi, sans étage 2 ; 2 délai SLM gardé à 8 s ; 3 seuil de déploiement accepté (150 verdicts, 85 %, zéro destructive sans confirmation, p95 sous le délai), chat en règles seules par défaut d'ici là ; 4 confirmation de toute suppression issue d'un modèle ·
+- 2026-12-21 10:35 · 5.11 · décision · story 5.11 créée (fiche docs/specs/5.11-reglages-retenus.md) : confirmation des suppressions d'un modèle, réglage Réflexion, décisions consignées ; à risque, fiche relue avant le code ·
