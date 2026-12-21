@@ -314,12 +314,29 @@ describe('étage SLM', () => {
       expect(e.reflexionRefusee()).toBeNull();
     });
 
-    it('400 aussi sans think : une seule relance, puis erreur HTTP', async () => {
+    it('400 pour une autre cause (rejeu sans think aussi en échec) : refus non retenu, erreur d’origine, pas d’avis', async () => {
       const appels: Appel[] = [];
-      const e = etage(serveur(() => new Response('', { status: 400 }), appels), { think: true });
+      let n = 0;
+      // Premier appel (avec think) : 400 ; rejeu : 500, pour distinguer l'erreur remontée.
+      const e = etage(serveur(() => new Response('', { status: n++ === 0 ? 400 : 500 }), appels), { think: true });
       expect((await e.decider('x', etat, signal))?.decision).toBeNull();
       expect(appels).toHaveLength(2);
       expect(e.derniereTrace()?.rejet).toBe('erreur HTTP 400');
+      expect(e.reflexionRefusee()).toBeNull();
+      // Commande suivante : think est de nouveau envoyé.
+      await e.decider('x', etat, signal);
+      expect(appels[2]?.corps['think']).toBe(true);
+    });
+
+    it('400 pour une autre cause : le contrôleur n’affiche pas l’avis de réflexion', async () => {
+      const appels: Appel[] = [];
+      const cascade = creerCascade({
+        etages: [etage(serveur(() => new Response('', { status: 400 }), appels), { think: true })],
+      });
+      const actions = creerActions({ magasin: creerMagasin(), enRotation: () => false, lancer: () => undefined, tirer: () => 0 });
+      const c = creerControleur({ cascade, actions, enRotation: () => false });
+      await c.envoyer('ajoute Zoé');
+      expect(c.etat().avis).not.toBe(TEXTES_CHAT.avisReflexionRefusee('m'));
     });
 
     it('cascade et contrôleur : avis « réflexion non acceptée » affiché une fois, commande exécutée', async () => {

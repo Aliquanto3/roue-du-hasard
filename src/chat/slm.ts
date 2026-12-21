@@ -243,11 +243,15 @@ export function creerEtageSlm(options: OptionsEtages): EtageSlm {
       const appeler = async (): Promise<PasseMain | ResultatEtage> => {
         let reponse = await poster(corps);
         if (reponse.status === 400 && 'think' in corps && typeof corps.think === 'boolean') {
-          // Modèle sans réflexion : même requête, une fois, sans `think` ; le refus est retenu.
-          refusReflexion = { modele, think: corps.think };
+          // Modèle sans réflexion : même requête, une fois, sans `think`. Le refus n'est retenu que si
+          // le rejeu réussit ; sinon le 400 avait une autre cause et l'erreur d'origine est remontée.
           const sansThink: Record<string, unknown> = { ...corps };
           delete sansThink['think'];
-          reponse = await poster(sansThink);
+          const rejeu = await poster(sansThink);
+          if (rejeu.ok) {
+            refusReflexion = { modele, think: corps.think };
+            reponse = rejeu;
+          }
         }
         if (!reponse.ok) {
           const refuse = reponse.status === 403;
