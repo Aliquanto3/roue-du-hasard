@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lancerBanc } from './banc';
-import { analyserArguments, nomFichierDetail, optionsDuMoteur } from './cli';
+import { analyserArguments, avertissements, nomFichierDetail, optionsDuMoteur } from './cli';
 import type { LigneCorpus } from './comparateur';
 import { MODELE_DECISION_DEFAUT, etagesDuMoteur, fabriquesDuMoteur } from './moteurs';
 
@@ -123,5 +123,34 @@ describe('nom du fichier de détail', () => {
     const b = nom('--moteur', 'regles+slm', '--modele', 'b');
     const c = nom('--moteur', 'regles+slm', '--modele', 'a', '--think', 'true');
     expect(new Set([a, b, c]).size).toBe(3);
+  });
+});
+
+describe('nom du fichier : délai et serveur', () => {
+  const nom = (...argv: string[]) => nomFichierDetail(analyserArguments(argv));
+  it('un rejeu à un autre délai ou sur un autre serveur ne collide pas', () => {
+    const base = ['--moteur', 'regles+slm', '--modele', 'm', '--think', 'true'];
+    const defaut = nom(...base);
+    const long = nom(...base, '--delai', '60000');
+    const court = nom(...base, '--delai', '8000');
+    const autre = nom(...base, '--url', 'http://h:1');
+    expect(long).toBe('regles+slm-slm_m-think-delai_60000-dev.json');
+    expect(court).toBe(defaut);
+    expect(autre).toBe('regles+slm-slm_m-think-url_http_h_1-dev.json');
+    expect(nom(...base, '--url', 'http://localhost:11434/')).toBe(defaut);
+    expect(new Set([defaut, long, autre]).size).toBe(3);
+  });
+});
+
+describe('avertissements', () => {
+  it('--modele-decision sans étage decision : avertissement ; avec étage : aucun', () => {
+    expect(avertissements(analyserArguments(['--moteur', 'regles+slm', '--modele-decision', 'x']))).toEqual([
+      '--modele-decision ignoré : le moteur « regles+slm » n\'a pas d\'étage decision',
+    ]);
+    expect(avertissements(analyserArguments(['--moteur', 'regles+decision', '--modele-decision', 'x']))).toEqual([]);
+    expect(avertissements(analyserArguments(['--moteur', 'regles+decision', '--modele', 'x']))).toEqual([]);
+  });
+  it('regles+decision : --modele désigne le modèle de décision', () => {
+    expect(optionsDuMoteur(analyserArguments(['--moteur', 'regles+decision', '--modele', 'm1'])).modeleDecision).toBe('m1');
   });
 });

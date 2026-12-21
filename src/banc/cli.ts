@@ -2,11 +2,11 @@
  * Ligne de commande du banc : `npm run banc:chat -- --moteur <nom> [--lot dev|test|test2] [--modele m] [--modele-decision m] [--think true|false] [--delai ms] [--url u] [--corpus f]`.
  * Moteurs : `refuse-tout`, `regles`, `slm`, `decision` et les cascades `regles+decision`, `regles+slm`,
  * `regles+decision+slm` (étages dans l'ordre). `--modele` nomme le SLM ; `--modele-decision` l'étage 2
- * (`tev1:0.8b` par défaut ; pour le seul moteur `decision`, `--modele` en tient lieu). `--think` va à l'étage SLM.
+ * (`tev1:0.8b` par défaut ; pour les moteurs `decision` et `regles+decision`, sans SLM, `--modele` désigne le modèle de décision). `--think` va à l'étage SLM.
  * `--corpus <fichier>` remplace le corpus du dépôt par un export de la fenêtre d'inspection (5.7) ou un fichier JSONL.
  * Les lots `test` et `test2` exigent `--lot test` ou `--lot test2` explicite (ils ne servent pas au réglage
  * des règles) ; `test2` est lu dans `docs/v1.1/corpus-test2.jsonl`. Détail ligne par
- * ligne dans `.banc/<moteur>[-decision_m][-slm_m][-think|-nothink]-<lot>.json`.
+ * ligne dans `.banc/<moteur>[-decision_m][-slm_m][-think|-nothink][-delai_ms][-url_u]-<lot>.json`.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -16,6 +16,7 @@ import { lancerBanc, type RapportBanc, type Score, type ScoreAction } from './ba
 import { versCorpus } from '../chat/inspection';
 import type { LigneCorpus, LotCorpus } from './comparateur';
 import type { OptionsEtages } from '../chat/types';
+import { DELAI_DEFAUT_MS, URL_OLLAMA_DEFAUT } from '../chat/slm';
 import { MODELE_DECISION_DEFAUT, etagesDuMoteur, fabriquesDuMoteur } from './moteurs';
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -106,7 +107,7 @@ export function analyserArguments(argv: readonly string[]): Arguments {
 
 /**
  * Options transmises aux étages. Avec les deux étages modèles, `--modele` va au SLM et `--modele-decision`
- * (défaut `tev1:0.8b`) à l'étage 2 ; l'étage 2 sans SLM prend `--modele-decision`, à défaut `--modele`, à défaut le défaut.
+ * (défaut `tev1:0.8b`) à l'étage 2 ; l'étage 2 sans SLM (`decision`, `regles+decision`) prend `--modele-decision`, à défaut `--modele`, à défaut le défaut.
  */
 export function optionsDuMoteur(args: Arguments): OptionsEtages {
   const etages = etagesDuMoteur(args.moteur);
@@ -123,6 +124,16 @@ export function optionsDuMoteur(args: Arguments): OptionsEtages {
   };
 }
 
+/** Avertissements sur des options sans effet pour le moteur choisi (écrits sur stderr, le banc continue). */
+export function avertissements(args: Arguments): string[] {
+  const etages = etagesDuMoteur(args.moteur);
+  const rendu: string[] = [];
+  if (args.modeleDecision !== undefined && !etages.includes('decision')) {
+    rendu.push(`--modele-decision ignoré : le moteur « ${args.moteur} » n'a pas d'étage decision`);
+  }
+  return rendu;
+}
+
 const sansCaracteresInterdits = (m: string): string => m.replace(/[^A-Za-z0-9.-]+/g, '_');
 
 /** Nom du fichier de détail : moteur, modèles et réflexion, pour que deux essais ne s'écrasent pas. */
@@ -133,6 +144,9 @@ export function nomFichierDetail(args: Arguments): string {
   if (modeleDecision !== undefined) parties.push(`decision_${sansCaracteresInterdits(modeleDecision)}`);
   if (avecSlm && args.modele !== undefined) parties.push(`slm_${sansCaracteresInterdits(args.modele)}`);
   if (avecSlm && args.think !== undefined) parties.push(args.think ? 'think' : 'nothink');
+  // Un rejeu à un autre délai ou sur un autre serveur ne doit pas écraser le détail de l'essai précédent.
+  if (args.delai !== undefined && args.delai !== DELAI_DEFAUT_MS) parties.push(`delai_${String(args.delai)}`);
+  if (args.url !== undefined && args.url.replace(/\/+$/, '') !== URL_OLLAMA_DEFAUT) parties.push(`url_${sansCaracteresInterdits(args.url)}`);
   return `${parties.join('-')}${args.corpus === undefined ? '' : '-corpus'}-${args.lot}.json`;
 }
 
@@ -176,6 +190,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     return 2;
   }
+  for (const a of avertissements(args)) console.error(`banc:chat : ${a}`);
   let fabriques;
   try {
     fabriques = fabriquesDuMoteur(args.moteur);
