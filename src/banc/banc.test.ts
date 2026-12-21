@@ -138,7 +138,7 @@ describe('arguments et moteurs', () => {
 
   it('moteur inconnu : message clair, avec les moteurs disponibles', () => {
     expect(() => fabriquesDuMoteur('toString')).toThrow('inconnu');
-    expect(() => fabriquesDuMoteur('absent')).toThrow('moteurs disponibles : refuse-tout, regles, slm, decision');
+    expect(() => fabriquesDuMoteur('absent')).toThrow('moteurs disponibles : refuse-tout, regles, slm, decision, regles+decision, regles+slm, regles+decision+slm');
     expect(MOTEURS_A_VENIR).toEqual({});
     expect(fabriquesDuMoteur('refuse-tout')).toHaveLength(1);
   });
