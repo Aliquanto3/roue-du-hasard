@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lancerBanc } from './banc';
-import { analyserArguments, avertissements, nomFichierDetail, optionsDuMoteur } from './cli';
-import type { LigneCorpus } from './comparateur';
+import { analyserArguments, avertissements, lireCorpus, nomFichierDetail, optionsDuMoteur } from './cli';
+import { comparer, destructiveSansConfirmation, type LigneCorpus } from './comparateur';
 import { MODELE_DECISION_DEFAUT, etagesDuMoteur, fabriquesDuMoteur } from './moteurs';
 
 /** Serveur simulé : note chaque requête, répond « rien d'exploitable » à tous les étages modèles. */
@@ -152,5 +152,87 @@ describe('avertissements', () => {
   });
   it('regles+decision : --modele désigne le modèle de décision', () => {
     expect(optionsDuMoteur(analyserArguments(['--moteur', 'regles+decision', '--modele', 'm1'])).modeleDecision).toBe('m1');
+  });
+});
+
+describe('confirmations des décisions d’un modèle (5.11)', () => {
+  /** Serveur simulé : le SLM rend toujours une suppression unique de Marie. */
+  const supprimeMarie = (() =>
+    Promise.resolve(
+      Response.json({ message: { content: '', tool_calls: [{ function: { name: 'supprimer', arguments: { nom: 'Marie' } } }] } }),
+    )) as unknown as typeof fetch;
+  const ligne = (attendu: LigneCorpus['attendu']): LigneCorpus => ({
+    id: 's1',
+    lot: 'dev',
+    categorie: 'formes_directes',
+    commande: 'zorglub Marie',
+    etat: { noms: ['Ana', 'Marie', 'Paul'], rotation: false },
+    attendu,
+    confirmation: false,
+  });
+  const lancer = (l: LigneCorpus) =>
+    lancerBanc([l], 'dev', {
+      moteur: 'regles+slm',
+      fabriques: fabriquesDuMoteur('regles+slm'),
+      options: { modele: 'm', fetch: supprimeMarie },
+    });
+
+  it('regles+slm, suppression unique attendue sans confirmation : réussie, 1 confirmation ajoutée, 0 destructive sans confirmation', async () => {
+    const r = await lancer(ligne({ action: 'supprimer', params: { nom: 'Marie' } }));
+    expect(r.lignes[0]?.etage).toBe('slm');
+    expect(r.global).toEqual({ ok: 1, total: 1 });
+    expect(r.confirmationsAjoutees).toBe(1);
+    expect(r.destructivesSansConfirmation).toBe(0);
+    expect(r.lignes[0]).toMatchObject({ ok: true, confirmationAjoutee: true, destructiveSansConfirmation: false });
+  });
+
+  it('suppression du modèle là où le corpus attend autre chose : échec, mais jamais sans confirmation', async () => {
+    const r = await lancer(ligne({ action: 'refuser' }));
+    expect(r.global).toEqual({ ok: 0, total: 1 });
+    expect(r.confirmationsAjoutees).toBe(0);
+    expect(r.destructivesSansConfirmation).toBe(0);
+  });
+
+  it('lot dev avec regles : score inchangé (100/100), aucune confirmation ajoutée', async () => {
+    const r = await lancerBanc(lireCorpus(), 'dev', { moteur: 'regles', fabriques: fabriquesDuMoteur('regles') });
+    expect(r.global).toEqual({ ok: 100, total: 100 });
+    expect(r.confirmationsAjoutees).toBe(0);
+    expect(r.destructivesSansConfirmation).toBe(0);
+  });
+});
+
+describe('comparateur selon l’origine (5.11)', () => {
+  const l = (attendu: LigneCorpus['attendu'], confirmation: boolean): LigneCorpus => ({
+    id: 'x',
+    lot: 'dev',
+    categorie: 'formes_directes',
+    commande: 'x',
+    etat: { noms: ['Ana', 'Marie'], rotation: false },
+    attendu,
+    confirmation,
+  });
+  const s = { action: 'supprimer', params: { nom: 'Marie' } };
+
+  it('confirmation en plus due à la seule origine modèle : réussie et signalée ; des règles : pas de signal', () => {
+    expect(comparer(l(s, false), s, 'slm')).toEqual({ ok: true, raison: '', confirmationAjoutee: true });
+    expect(comparer(l(s, false), s, null)).toEqual({ ok: true, raison: '', confirmationAjoutee: true });
+    expect(comparer(l(s, false), s, 'regles')).toEqual({ ok: true, raison: '' });
+  });
+
+  it('confirmation en plus pour une autre raison, ou confirmation manquante : échec', () => {
+    const efface = { action: 'effacerHistorique', params: {} };
+    expect(comparer(l(efface, false), efface, 'slm').raison).toBe('confirmation true au lieu de false');
+    expect(comparer(l(s, true), s, 'regles').raison).toBe('confirmation false au lieu de true');
+  });
+
+  it('destructive sans confirmation : action à risque non attendue, exécutée sans confirmation', () => {
+    const ajoute = l({ action: 'ajouter', params: { nom: 'Léo' } }, false);
+    expect(destructiveSansConfirmation(ajoute, s, 'regles')).toBe(true);
+    expect(destructiveSansConfirmation(ajoute, s, 'slm')).toBe(false);
+    expect(destructiveSansConfirmation(ajoute, { action: 'renommer', params: { nom: 'Ana', nouveau: 'Zoé' } }, 'regles')).toBe(true);
+    // Attendue : pas comptée ; absente de la liste : refusée par planifier, rien n'est exécuté.
+    expect(destructiveSansConfirmation(l(s, false), s, 'regles')).toBe(false);
+    expect(destructiveSansConfirmation(ajoute, { action: 'supprimer', params: { nom: 'Zz' } }, 'regles')).toBe(false);
+    expect(destructiveSansConfirmation(ajoute, { action: 'effacerHistorique', params: {} }, 'regles')).toBe(false);
   });
 });

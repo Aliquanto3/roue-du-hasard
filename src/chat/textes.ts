@@ -102,6 +102,12 @@ export const TEXTES_CHAT = {
   reglageSlm: 'Modèle de langage (SLM)',
   reglageDecision: 'Modèle de décision',
   reglagesAide: 'Vides, seules les commandes simples sont comprises. Enregistrés dans ce navigateur.',
+  reglageSlmAide: 'Modèle conseillé : lfm3:1.7b-q4_K_M (Ollama). Une suppression ou un renommage décidé par un modèle est toujours confirmé.',
+  reglageReflexion: 'Réflexion du modèle',
+  reglageDecisionAide: 'Facultatif : l’essai des moteurs n’a mesuré aucun gain de cet étage.',
+  /** Le modèle a refusé `think` (Ollama, erreur 400) : la commande a été rejouée sans réflexion. */
+  avisReflexionRefusee: (modele: string): string =>
+    `Le modèle « ${modele} » n’accepte pas la réflexion : il répond sans elle.`,
   /** Un seul avis par session, quand le modèle configuré ne répond pas. */
   avisIndisponible:
     'Le modèle local ne répond pas : seules les commandes simples sont comprises. Pour l’utiliser, lancez Ollama avec OLLAMA_ORIGINS=http://localhost:5200 (par exemple « OLLAMA_ORIGINS=http://localhost:5200 ollama serve »).',

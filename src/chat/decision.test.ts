@@ -225,7 +225,7 @@ describe('étage decision', () => {
         { id: 'b', nom: 'Marie' },
         { id: 'c', nom: 'Bob' },
       ],
-    } as never);
+    } as never, 'decision');
     expect(plan).toEqual({ genre: 'clarifier', candidats: ['Marie', 'Marie'] });
   });
 

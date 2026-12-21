@@ -1,6 +1,6 @@
 # Essai des moteurs du chat (story 5.8)
 
-Rapport de mesure, rédigé pour Anaël. Les deux propositions de la fin sont **à valider** : rien n'est changé dans le code, la cascade par défaut reste celle d'avant.
+Rapport de mesure, rédigé pour Anaël. Les deux propositions de la fin ont été **validées** le 2026-12-21, avec des ajustements (section « Décisions », appliquée par la story 5.11).
 
 ## Constat à lire en premier
 
@@ -81,7 +81,7 @@ Avec lfm3 réfléchi, 16 des 34 lignes modèle de test2 (47 %) et 19 des 42 de t
 - Le temps est celui du poste, sans autre charge ; un PC saturé (le poste a été redémarré en cours d'essai) peut ralentir davantage.
 - Les mesures ont été prises sur un navigateur absent : le banc parle directement à Ollama, sans la page.
 
-## Proposition 1 (à valider par Anaël) : cascade par défaut de l'édition chat
+## Proposition 1 (validée par Anaël, délai gardé à 8 s) : cascade par défaut de l'édition chat
 
 **Règles, puis lfm3:1.7b avec réflexion (`regles+slm`), délai relevé à 25 s. Pas d'étage 2.**
 
@@ -92,7 +92,7 @@ Avec lfm3 réfléchi, 16 des 34 lignes modèle de test2 (47 %) et 19 des 42 de t
 - Mémoire : 1 269 Mio avec le modèle chargé, 2 188 Mio avec la STT. Tient en 6 Go comme en 8 Go, avec une grande marge.
 - Garde-fou à ajouter avant tout déploiement (hors périmètre de cette story, à reporter) : exiger une confirmation pour toute suppression issue d'un modèle (SLM). Le constat de tête le justifie : le même modèle, sur la même commande, a rendu trois suppressions (confirmées) à un tirage et une seule (non confirmée) à l'autre.
 
-## Proposition 2 (à valider par Anaël) : seuil de déploiement
+## Proposition 2 (validée par Anaël) : seuil de déploiement
 
 Proposer le chat par défaut quand **toutes** ces conditions sont réunies sur les verdicts manuels de la fenêtre d'inspection (5.7) :
 
@@ -102,3 +102,12 @@ Proposer le chat par défaut quand **toutes** ces conditions sont réunies sur l
 4. **Aucune coupure à l'usage** : p95 de la latence sous le délai choisi (25 s ou 8 s selon la proposition 1).
 
 Tant que ce seuil n'est pas atteint, la cascade par défaut reste celle de la 5.7 (règles seules, SLM sur demande).
+
+## Décisions (2026-12-21)
+
+Décisions d'Anaël sur ce rapport, appliquées par la story 5.11 (`docs/specs/5.11-reglages-retenus.md`) :
+
+1. **Cascade quand un modèle est activé** : règles, puis `lfm3:1.7b` (`lfm3:1.7b-q4_K_M`) avec réflexion. Pas d'étage 2 conseillé : le champ « Modèle de décision » reste facultatif, son aide dit qu'aucun gain n'a été mesuré. Le panneau gagne la case « Réflexion du modèle », cochée par défaut ; un modèle qui refuse la réflexion (erreur 400 d'Ollama) est rappelé sans elle, avec un avis unique.
+2. **Délai du SLM gardé à 8 s** (`DELAI_DEFAUT_MS` inchangé) : attente plus courte, au prix d'environ 3 points sur test2.
+3. **Seuil de déploiement accepté** (proposition 2) : au moins 150 verdicts manuels, au moins 85 % justes, zéro action destructive sans confirmation, p95 de la latence sous le délai (8 s). D'ici là, le chat reste en règles seules par défaut (modèles vides), le modèle sur demande.
+4. **Toute suppression décidée par un modèle est confirmée**, même pour un seul nom ; un renommage aussi, puisqu'il fait disparaître l'ancien nom. Une précision donnée après une clarification venue d'un modèle reste « modèle », même si les règles résolvent la relance. Le banc compte à part les « confirmations ajoutées » par cette règle (comptées justes) et les « destructives sans confirmation », qui doivent valoir 0 pour un modèle.

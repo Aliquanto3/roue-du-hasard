@@ -95,7 +95,19 @@ export function creerPanneauChat(parent: HTMLElement, options: OptionsPanneauCha
   const resume = creer('summary', 'chat__reglages-titre', details);
   resume.textContent = TEXTES_CHAT.reglagesTitre;
   let courants = options.reglages;
-  const champReglage = (libelle: string, valeur: string, maj: (v: string) => ReglagesChat): void => {
+  const enregistrer = (r: ReglagesChat): void => {
+    courants = r;
+    ecrireReglages(options.stockage, courants);
+    options.surReglages(courants);
+  };
+  /** Aide sous un réglage, reliée au contrôle par `aria-describedby`. */
+  const aideDe = (controle: HTMLElement, texte: string): void => {
+    const p = creer('p', 'panneau__aide', details);
+    p.id = idUnique('chat-reglage-aide');
+    p.textContent = texte;
+    controle.setAttribute('aria-describedby', p.id);
+  };
+  const champReglage = (libelle: string, valeur: string, maj: (v: string) => ReglagesChat): HTMLInputElement => {
     const id = idUnique('chat-reglage');
     const ligne = creer('div', 'chat__reglage', details);
     const lbl = creer('label', 'panneau__etiquette', ligne);
@@ -105,19 +117,32 @@ export function creerPanneauChat(parent: HTMLElement, options: OptionsPanneauCha
     c.id = id;
     c.value = valeur;
     c.addEventListener('change', () => {
-      courants = maj(c.value.trim());
-      ecrireReglages(options.stockage, courants);
-      options.surReglages(courants);
+      enregistrer(maj(c.value.trim()));
     });
+    return c;
   };
-  champReglage(TEXTES_CHAT.reglageSlm, courants.modeleSlm, (v) => ({
+  const slm = champReglage(TEXTES_CHAT.reglageSlm, courants.modeleSlm, (v) => ({
     ...courants,
     modeleSlm: v,
   }));
-  champReglage(TEXTES_CHAT.reglageDecision, courants.modeleDecision, (v) => ({
+  aideDe(slm, TEXTES_CHAT.reglageSlmAide);
+  // Réflexion du SLM (5.11) : cochée par défaut, sans effet tant qu'aucun modèle n'est donné.
+  const ligneReflexion = creer('div', 'chat__reglage chat__reglage--case', details);
+  const reflexion = creer('input', 'chat__case', ligneReflexion);
+  reflexion.type = 'checkbox';
+  reflexion.id = idUnique('chat-reglage');
+  reflexion.checked = courants.reflexion;
+  const lblReflexion = creer('label', 'panneau__etiquette', ligneReflexion);
+  lblReflexion.htmlFor = reflexion.id;
+  lblReflexion.textContent = TEXTES_CHAT.reglageReflexion;
+  reflexion.addEventListener('change', () => {
+    enregistrer({ ...courants, reflexion: reflexion.checked });
+  });
+  const decision = champReglage(TEXTES_CHAT.reglageDecision, courants.modeleDecision, (v) => ({
     ...courants,
     modeleDecision: v,
   }));
+  aideDe(decision, TEXTES_CHAT.reglageDecisionAide);
   const aide = creer('p', 'panneau__aide', details);
   aide.textContent = TEXTES_CHAT.reglagesAide;
 
