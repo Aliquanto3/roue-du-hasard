@@ -90,14 +90,14 @@ test.describe('réflexion du modèle (5.11), Ollama simulé', () => {
     expect(corps[0]).toMatchObject({ model: 'm', think: true });
   });
 
-  test('case décochée : requête avec think: false, réglage mémorisé', async ({ page }) => {
+  test('case décochée : requête avec think: false, réglage mémorisé', async ({ page, browserName }) => {
     const corps = await ollama(page);
     await ouvrir(page);
     await page.getByText('Réglages du modèle').click();
     const slm = page.getByLabel('Modèle de langage (SLM)');
     await slm.fill('m');
-    await slm.press('Tab');
-    // Tab depuis le champ SLM : la case vient juste après.
+    // Tab depuis le champ SLM : la case vient juste après (WebKit sous macOS : Alt+Tab atteint les cases).
+    await slm.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     const reflexion = page.getByRole('checkbox', { name: 'Réflexion du modèle' });
     await expect(reflexion).toBeFocused();
     await reflexion.uncheck();
