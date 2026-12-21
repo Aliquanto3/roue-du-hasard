@@ -244,3 +244,5 @@ Ordre de reprise :
 - 2026-11-04 · 6.3 · CI · annonce.spec.ts:691 WebKit Windows (clic bloqué sur roue.html, déjà vu en 6.2), vert à la relance ; macOS Chromium sans runner · 66946aa
 - 2026-11-04 22:20 · 6.3 · fusion · PR #45 fusionnée, 8/9 jobs verts · 564417e
 - 2026-11-04 22:20 · run · attente humaine · plus aucune story sans Anaël : relecture test2 (5.8), recette V1.0 (4.2, PR #25), recette chat (5.9), recette appareils (7.3), essai en salle (6.4) ; décisions à valider : bouton Parler actif en rotation, ora-01 confirmé, fusions sans macOS ·
+- 2026-12-21 09:07 · 5.8 · décision · Anaël : lot test2 relu, essai 5.8 lancé ; PC 1 (RTX 3050 8 Go, GPU libre, modèles présents), mémoire jugée aussi contre 6 Go ·
+- 2026-12-21 09:07 · 5.8 · dev · lancé (Sonnet ; moteurs combinés et réflexion au banc, puis essai GPU et rapport) ·
