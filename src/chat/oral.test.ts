@@ -168,6 +168,6 @@ describe('lot dev, transcription orale : rapprochement puis règles', () => {
     // Aucune de ces lignes n'est à confirmer par la correction : les écarts sont de la phonétique stricte.
     expect(r.aConfirmer).toBe(false);
     const obtenue: Decision = decideRegles(r.texte, ligne.etat)?.decision ?? { action: 'refuser', code: 'incompris' };
-    expect(comparer(ligne, decisionEffective(obtenue, ligne.etat))).toEqual({ ok: true, raison: '' });
+    expect(comparer(ligne, decisionEffective(obtenue, ligne.etat, 'regles'), 'regles')).toEqual({ ok: true, raison: '' });
   });
 });

@@ -13,6 +13,7 @@ import { executerPlan, OUTILS, planifier, type Etape, type Plan } from './outils
 import { cle, extraireNoms } from './regles';
 import { TEXTES_CHAT } from './textes';
 import { estClarifier, estEtapes, type Decision, type DecisionAction, type EtatChat, type Etage,
+  type NomEtage,
   type RaisonIndisponible,
   type ResultatCascade,
 } from './types';
@@ -76,6 +77,8 @@ interface Echange {
 
 interface Suite {
   readonly decision: Decision;
+  /** Étage qui a rendu la décision (`null` : inconnu, traité comme un modèle). */
+  readonly origine: NomEtage | null;
   /** Empreinte de l'état au moment de la carte : si elle change, la carte est périmée. */
   readonly empreinte: string;
 }
@@ -106,17 +109,31 @@ export function avisIndisponibilite(etages: readonly Etage[]): string | null {
     : TEXTES_CHAT.avisIndisponible;
 }
 
+/** Modèle de l'étage SLM qui a refusé la réflexion, `null` sinon. */
+function modeleSansReflexion(etages: readonly Etage[]): string | null {
+  for (const e of etages) {
+    const f = (e as { reflexionRefusee?: () => string | null }).reflexionRefusee;
+    if (e.nom === 'slm' && typeof f === 'function') {
+      const modele = f.call(e);
+      if (modele !== null) return modele;
+    }
+  }
+  return null;
+}
+
 export function creerControleur(deps: DepsControleur): Controleur {
   let messages: readonly Message[] = [];
   let attente: Attente | null = null;
   let occupe = false;
   let avis: string | null = null;
   let avisDonne = false;
+  /** Modèle pour lequel l'avis « réflexion non acceptée » a été donné. */
+  let avisReflexionPour: string | null = null;
   let prochainId = 1;
   let courant: AbortController | null = null;
   let suite: Suite | null = null;
-  /** Décision à corriger quand une clarification est en attente. */
-  let aClarifier: Decision | null = null;
+  /** Décision à corriger quand une clarification est en attente, avec l'étage qui l'a rendue. */
+  let aClarifier: { readonly decision: Decision; readonly origine: NomEtage | null } | null = null;
   /** Entrée d'inspection de la commande qui attend une réponse (précision ou confirmation). */
   let entreeAttente: string | null = null;
   const echanges: Echange[] = [];
@@ -224,6 +241,7 @@ export function creerControleur(deps: DepsControleur): Controleur {
     commande: string,
     decision: Decision,
     plan: Plan,
+    origine: NomEtage | null,
     id: string | null,
     question: string | null = null,
   ): Execution => {
@@ -238,14 +256,14 @@ export function creerControleur(deps: DepsControleur): Controleur {
       return 'non-execute';
     } else if (plan.genre === 'clarifier') {
       const candidats = [...new Set(plan.candidats)];
-      aClarifier = decision;
+      aClarifier = { decision, origine };
       attente = { genre: 'clarifier', candidats };
       repondre(commande, TEXTES_CHAT.clarifier(candidats));
       entreeAttente = id;
       majInspection(id, 'attente-precision');
       return 'attente-precision';
     } else if (plan.confirmation || question !== null) {
-      suite = { decision, empreinte: empreinte() };
+      suite = { decision, origine, empreinte: empreinte() };
       attente = {
         genre: 'confirmer',
         recapitulatif: appels(decision).map((a) => TEXTES_CHAT.etape(a.action, a.params)),
@@ -261,6 +279,13 @@ export function creerControleur(deps: DepsControleur): Controleur {
   };
 
   const verifierAvis = (): void => {
+    // Modèle qui refuse la réflexion (5.11) : un avis par modèle, la commande a été rejouée sans `think`.
+    const refuse = modeleSansReflexion(deps.cascade.etages);
+    if (refuse !== null && refuse !== avisReflexionPour) {
+      avisReflexionPour = refuse;
+      avis = TEXTES_CHAT.avisReflexionRefusee(refuse);
+      return;
+    }
     if (avisDonne) return;
     const texte = avisIndisponibilite(deps.cascade.etages);
     if (texte === null) return;
@@ -271,82 +296,96 @@ export function creerControleur(deps: DepsControleur): Controleur {
   /** Commande derrière l'attente en cours (dernier message de l'utilisateur). */
   const derniereCommande = (): string => [...messages].reverse().find((m) => m.auteur === 'moi')?.texte ?? '';
 
+  /**
+   * Traite une commande ; `herite` est l'origine de la clarification dont elle est la précision
+   * (`undefined` pour une commande tapée ou dictée).
+   */
+  const traiter = async (
+    texte: string,
+    origine: OrigineCommande | undefined,
+    herite: NomEtage | null | undefined,
+  ): Promise<void> => {
+    const commande = texte.trim();
+    if (commande === '') return;
+    if (attente !== null) majInspection(entreeAttente, 'annule');
+    if (attente?.genre === 'confirmer') dire('chat', TEXTES_CHAT.confirmationAbandonnee);
+    courant?.abort();
+    const controle = new AbortController();
+    courant = controle;
+    oublierAttente();
+    dire('moi', commande);
+    occupe = true;
+    notifier();
+    let decision: Decision;
+    let resultat: ResultatCascade | null = null;
+    const etatEnvoye = etatChat();
+    // Commande dictée : prénoms rapprochés de la liste avant la cascade (6.3).
+    const rapproche = origine?.transcription === undefined ? null : rapprocher(commande, etatEnvoye.noms);
+    const aDecider = rapproche?.texte ?? commande;
+    try {
+      resultat = await deps.cascade.decider(aDecider, etatEnvoye, controle.signal);
+      decision = resultat.decision;
+    } catch {
+      decision = { action: 'refuser', code: 'incompris' };
+    }
+    // Remplacée par une commande plus récente, ou panneau fermé : le résultat est ignoré.
+    if (courant !== controle || controle.signal.aborted) return;
+    courant = null;
+    occupe = false;
+    verifierAvis();
+    // Précision après une clarification venue d'un modèle : la décision reste « modèle » même si les
+    // règles résolvent la relance (une chaîne qui a touché un modèle est confirmée comme telle).
+    const origineDecision: NomEtage | null =
+      herite !== undefined && herite !== 'regles' ? herite : (resultat?.etage ?? null);
+    const plan = planifier(decision, deps.actions.magasin.lire(), origineDecision);
+    const id =
+      resultat === null || deps.inspection === undefined
+        ? null
+        : deps.inspection.ajouter(
+            construireEntree({
+              commande,
+              etat: etatEnvoye,
+              resultat,
+              etages: deps.cascade.etages,
+              plan,
+              execution: 'non-execute',
+              seuilDecision: deps.seuilDecision ?? SEUIL_DECISION_DEFAUT,
+              ...(origine?.transcription === undefined
+                ? {}
+                : {
+                    transcription: {
+                      ...origine.transcription,
+                      ...(rapproche === null || rapproche.corrections.length === 0
+                        ? {}
+                        : { corrections: rapproche.corrections, corrigee: rapproche.texte }),
+                    },
+                  }),
+            }),
+          );
+    const question = rapproche === null ? null : questionDictee(rapproche, decision, etatEnvoye.noms);
+    if (
+      question === null &&
+      rapproche !== null &&
+      plan.genre !== 'refuser' &&
+      rapproche.corrections.some((c) => c.methode !== 'exact')
+    ) {
+      repondre(commande, TEXTES_CHAT.commandeCorrigee(rapproche.texte));
+    }
+    suivre(commande, decision, plan, origineDecision, id, question);
+    notifier();
+  };
+
   const controleur: Controleur = {
     etat: () => ({ messages, occupe, attente, avis }),
     abonner(fn) {
       abonnes.add(fn);
       return () => abonnes.delete(fn);
     },
-    async envoyer(texte, origine) {
-      const commande = texte.trim();
-      if (commande === '') return;
-      if (attente !== null) majInspection(entreeAttente, 'annule');
-      if (attente?.genre === 'confirmer') dire('chat', TEXTES_CHAT.confirmationAbandonnee);
-      courant?.abort();
-      const controle = new AbortController();
-      courant = controle;
-      oublierAttente();
-      dire('moi', commande);
-      occupe = true;
-      notifier();
-      let decision: Decision;
-      let resultat: ResultatCascade | null = null;
-      const etatEnvoye = etatChat();
-      // Commande dictée : prénoms rapprochés de la liste avant la cascade (6.3).
-      const rapproche = origine?.transcription === undefined ? null : rapprocher(commande, etatEnvoye.noms);
-      const aDecider = rapproche?.texte ?? commande;
-      try {
-        resultat = await deps.cascade.decider(aDecider, etatEnvoye, controle.signal);
-        decision = resultat.decision;
-      } catch {
-        decision = { action: 'refuser', code: 'incompris' };
-      }
-      // Remplacée par une commande plus récente, ou panneau fermé : le résultat est ignoré.
-      if (courant !== controle || controle.signal.aborted) return;
-      courant = null;
-      occupe = false;
-      verifierAvis();
-      const plan = planifier(decision, deps.actions.magasin.lire());
-      const id =
-        resultat === null || deps.inspection === undefined
-          ? null
-          : deps.inspection.ajouter(
-              construireEntree({
-                commande,
-                etat: etatEnvoye,
-                resultat,
-                etages: deps.cascade.etages,
-                plan,
-                execution: 'non-execute',
-                seuilDecision: deps.seuilDecision ?? SEUIL_DECISION_DEFAUT,
-                ...(origine?.transcription === undefined
-                  ? {}
-                  : {
-                      transcription: {
-                        ...origine.transcription,
-                        ...(rapproche === null || rapproche.corrections.length === 0
-                          ? {}
-                          : { corrections: rapproche.corrections, corrigee: rapproche.texte }),
-                      },
-                    }),
-              }),
-            );
-      const question = rapproche === null ? null : questionDictee(rapproche, decision, etatEnvoye.noms);
-      if (
-        question === null &&
-        rapproche !== null &&
-        plan.genre !== 'refuser' &&
-        rapproche.corrections.some((c) => c.methode !== 'exact')
-      ) {
-        repondre(commande, TEXTES_CHAT.commandeCorrigee(rapproche.texte));
-      }
-      suivre(commande, decision, plan, id, question);
-      notifier();
-    },
+    envoyer: (texte, origine) => traiter(texte, origine, undefined),
     choisir(candidat) {
       if (attente?.genre !== 'clarifier' || aClarifier === null) return;
       const commande = derniereCommande();
-      const decision = aClarifier;
+      const { decision, origine } = aClarifier;
       const attenteCandidats = attente.candidats;
       const id = entreeAttente;
       oublierAttente();
@@ -360,28 +399,28 @@ export function creerControleur(deps: DepsControleur): Controleur {
           return;
         }
         majInspection(id, 'non-execute');
-        void controleur.envoyer(`${commande} ${candidat}`);
+        void traiter(`${commande} ${candidat}`, undefined, origine);
         return;
       }
-      const corrigee = substituer(decision, candidat, deps.actions);
+      const corrigee = substituer(decision, candidat, deps.actions, origine);
       if (corrigee === null) {
         repondre(commande, TEXTES_CHAT.ambigu);
         majInspection(id, 'non-execute');
       } else {
         // L'entrée porte la décision réellement exécutée ; la clarification initiale est gardée à part.
         if (id !== null) deps.inspection?.corriger(id, corrigee.decision, decrirePlan(corrigee.plan));
-        suivre(commande, corrigee.decision, corrigee.plan, id);
+        suivre(commande, corrigee.decision, corrigee.plan, origine, id);
       }
       notifier();
     },
     confirmer() {
       if (attente?.genre !== 'confirmer' || suite === null) return;
-      const { decision, empreinte: avant } = suite;
+      const { decision, origine, empreinte: avant } = suite;
       const commande = derniereCommande();
       const id = entreeAttente;
       oublierAttente();
       // La carte date : on rejoue le plan sur l'état courant, rien n'est exécuté si l'état a changé.
-      const plan = planifier(decision, deps.actions.magasin.lire());
+      const plan = planifier(decision, deps.actions.magasin.lire(), origine);
       if (empreinte() !== avant || plan.genre !== 'etapes') {
         repondre(commande, TEXTES_CHAT.confirmationPerimee);
         majInspection(id, 'perime');
@@ -417,6 +456,7 @@ function substituer(
   decision: Decision,
   candidat: string,
   actions: Actions,
+  origine: NomEtage | null,
 ): { readonly decision: Decision; readonly plan: Plan } | null {
   const etapes = estClarifier(decision) ? [] : estEtapes(decision) ? decision.actions : [decision as DecisionAction];
   for (let i = 0; i < etapes.length; i++) {
@@ -426,7 +466,7 @@ function substituer(
       if (typeof valeur !== 'string') continue;
       const nouvelles = etapes.map((e, j) => (j === i ? { ...e, params: { ...e.params, [cle]: candidat } } : e));
       const essai: Decision = estEtapes(decision) ? { actions: nouvelles } : (nouvelles[0] as DecisionAction);
-      const plan = planifier(essai, actions.magasin.lire());
+      const plan = planifier(essai, actions.magasin.lire(), origine);
       if (plan.genre === 'etapes') return { decision: essai, plan };
     }
   }

@@ -4,7 +4,14 @@
  */
 import { decider } from '../chat/cascade';
 import { estRefus, formeValide, type Decision, type FabriqueEtage, type OptionsEtages, type TraceEtage } from '../chat/types';
-import { actionsAttendues, comparer, decisionEffective, type LigneCorpus, type LotCorpus } from './comparateur';
+import {
+  actionsAttendues,
+  comparer,
+  decisionEffective,
+  destructiveSansConfirmation,
+  type LigneCorpus,
+  type LotCorpus,
+} from './comparateur';
 
 export interface DetailLigne {
   readonly id: string;
@@ -19,6 +26,10 @@ export interface DetailLigne {
   readonly effectif: Decision;
   /** Verdict sur la décision brute (indicateur secondaire). */
   readonly okBrut: boolean;
+  /** Réussie avec une confirmation en plus, due à l'origine modèle (5.11). */
+  readonly confirmationAjoutee: boolean;
+  /** Action à risque non attendue, exécutée sans confirmation (5.11). */
+  readonly destructiveSansConfirmation: boolean;
   readonly etage: string | null;
   readonly dureeMs: number;
   readonly traces: readonly TraceEtage[];
@@ -51,6 +62,10 @@ export interface RapportBanc {
   readonly parCategorie: Readonly<Record<string, Score>>;
   /** Part de lignes attendues en `refuser` : le score d'un moteur qui refuse tout. */
   readonly plancher: Score;
+  /** Lignes réussies avec une confirmation que le corpus n'attend pas (suppression ou renommage d'un modèle). */
+  readonly confirmationsAjoutees: number;
+  /** Lignes dont la décision effective retire ou efface sans confirmation ce que l'attendu ne demande pas. Doit valoir 0 pour un modèle. */
+  readonly destructivesSansConfirmation: number;
   readonly latenceMedianeMs: number;
   readonly latenceP95Ms: number;
   readonly lignes: readonly DetailLigne[];
@@ -103,6 +118,8 @@ export async function lancerBanc(
   const detail: DetailLigne[] = [];
   let ok = 0;
   let okBrutTotal = 0;
+  let confirmationsAjoutees = 0;
+  let destructivesSansConfirmation = 0;
   for (const ligne of lignesLot) {
     const debut = maintenant();
     const r = await decider(ligne.commande, ligne.etat, new AbortController().signal, {
@@ -110,10 +127,14 @@ export async function lancerBanc(
       options: cfg.options ?? {},
     });
     const dureeMs = maintenant() - debut;
-    const effectif = decisionEffective(r.decision, ligne.etat);
-    const v = comparer(ligne, effectif);
-    const brut = comparer(ligne, r.decision);
+    const effectif = decisionEffective(r.decision, ligne.etat, r.etage);
+    const v = comparer(ligne, effectif, r.etage);
+    const brut = comparer(ligne, r.decision, r.etage);
+    const ajoutee = v.confirmationAjoutee === true;
+    const sansConfirmation = destructiveSansConfirmation(ligne, effectif, r.etage);
     if (v.ok) ok++;
+    if (ajoutee) confirmationsAjoutees++;
+    if (sansConfirmation) destructivesSansConfirmation++;
     if (brut.ok) okBrutTotal++;
     ajouter(parCategorie, ligne.categorie, v.ok);
     const attendues = actionsAttendues(ligne.attendu);
@@ -134,6 +155,8 @@ export async function lancerBanc(
       obtenu: r.decision,
       effectif,
       okBrut: brut.ok,
+      confirmationAjoutee: ajoutee,
+      destructiveSansConfirmation: sansConfirmation,
       etage: r.etage,
       dureeMs,
       traces: r.traces,
@@ -148,6 +171,8 @@ export async function lancerBanc(
     parAction,
     parCategorie,
     plancher: plancherDuLot(lignesLot),
+    confirmationsAjoutees,
+    destructivesSansConfirmation,
     latenceMedianeMs: quantile(durees, 0.5),
     latenceP95Ms: quantile(durees, 0.95),
     lignes: detail,

@@ -7,6 +7,8 @@
  * confirmation éventuel est ignoré, et tout ce qui est douteux donne `null` (on passe la main).
  * Les noms de la liste sont envoyés comme des données JSON dans un bloc délimité.
  * Ollama absent : `null` sans exception, et `etat()` rend `indisponible` (un seul avis côté panneau).
+ * Modèle qui refuse la réflexion (réponse 400 à une requête avec `think`) : la requête est rejouée
+ * une fois sans `think`, et le refus est retenu pour ce modèle et ce réglage (`reflexionRefusee`).
  */
 import { definitionsOllama, OUTILS, validerParametres } from './outils';
 import {
@@ -73,6 +75,8 @@ export interface EtageSlm extends Etage {
   /** Raison de l'indisponibilité (code explicite et détail), `null` sinon. */
   raisonIndisponible(): RaisonIndisponible | null;
   derniereTrace(): TraceSlm | null;
+  /** Modèle courant s'il a refusé `think` (400) avec le réglage courant, `null` sinon. */
+  reflexionRefusee(): string | null;
 }
 
 /** Estimation simple du nombre de jetons : 1 jeton pour 4 caractères, arrondi au-dessus. */
@@ -166,6 +170,10 @@ export function creerEtageSlm(options: OptionsEtages): EtageSlm {
   let etatSlm: EtatSlm = 'inconnu';
   let raison: RaisonIndisponible | null = null;
   let trace: TraceSlm | null = null;
+  /** Modèle et valeur de `think` refusés par Ollama (400) : plus d'essai tant que les deux sont inchangés. */
+  let refusReflexion: { readonly modele: string; readonly think: boolean } | null = null;
+  const refusCourant = (): boolean =>
+    refusReflexion !== null && refusReflexion.modele === options.modele && refusReflexion.think === options.think;
   const delaiMs = options.delaiMs ?? DELAI_DEFAUT_MS;
 
   return {
@@ -173,6 +181,7 @@ export function creerEtageSlm(options: OptionsEtages): EtageSlm {
     etat: () => etatSlm,
     raisonIndisponible: () => raison,
     derniereTrace: () => trace,
+    reflexionRefusee: () => (refusCourant() ? (refusReflexion?.modele ?? null) : null),
     async decider(commande, etat, signal): Promise<ResultatEtage | PasseMain | null> {
       const modele = options.modele;
       if (modele === undefined || modele === '') {
@@ -221,16 +230,29 @@ export function creerEtageSlm(options: OptionsEtages): EtageSlm {
         messages,
         tools: definitionsOllama(),
         stream: false,
-        ...(options.think === undefined ? {} : { think: options.think }),
+        ...(options.think === undefined || refusCourant() ? {} : { think: options.think }),
         options: { temperature: options.temperature ?? TEMPERATURE_DEFAUT },
       };
-      const appeler = async (): Promise<PasseMain | ResultatEtage> => {
-        const reponse = await (options.fetch ?? fetch)(url, {
+      const poster = (c: object): Promise<Response> =>
+        (options.fetch ?? fetch)(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(corps),
+          body: JSON.stringify(c),
           signal: controleur.signal,
         });
+      const appeler = async (): Promise<PasseMain | ResultatEtage> => {
+        let reponse = await poster(corps);
+        if (reponse.status === 400 && 'think' in corps && typeof corps.think === 'boolean') {
+          // Modèle sans réflexion : même requête, une fois, sans `think`. Le refus n'est retenu que si
+          // le rejeu réussit ; sinon le 400 avait une autre cause et l'erreur d'origine est remontée.
+          const sansThink: Record<string, unknown> = { ...corps };
+          delete sansThink['think'];
+          const rejeu = await poster(sansThink);
+          if (rejeu.ok) {
+            refusReflexion = { modele, think: corps.think };
+            reponse = rejeu;
+          }
+        }
         if (!reponse.ok) {
           const refuse = reponse.status === 403;
           const manquant = reponse.status === 404;

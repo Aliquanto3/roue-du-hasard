@@ -3,7 +3,7 @@
  * description française et un schéma JSON des paramètres (utilisable tel quel comme définition
  * d'outil Ollama : `definitionsOllama`), une validation, et la correspondance vers `src/actions.ts`.
  *
- * Flux : `planifier(decision, etat)` valide les paramètres, résout les noms de personnes en id
+ * Flux : `planifier(decision, etat, origine)` valide les paramètres, résout les noms de personnes en id
  * (sans accents ni casse ; homonyme ou nom absent donne `clarifier`) et calcule la confirmation ;
  * `executerPlan(plan, actions)` exécute ensuite chaque étape par `Actions.executer` seulement :
  * ce fichier n'écrit jamais dans l'état. Un nom reste une donnée, transmise telle quelle, même
@@ -12,7 +12,7 @@
  */
 import type { Actions, CodeRefus, NomAction, Resultat } from '../actions';
 import type { Etat } from '../domain/etat';
-import { estClarifier, estEtapes, estRefus, formeValide, type Decision, type DecisionAction } from './types';
+import { estClarifier, estEtapes, estRefus, formeValide, type Decision, type DecisionAction, type NomEtage } from './types';
 
 // --- Schémas ---------------------------------------------------------------
 
@@ -288,11 +288,20 @@ function etapesDe(decision: Decision): readonly DecisionAction[] {
   return [decision as DecisionAction];
 }
 
-/** Vrai pour `effacerHistorique`, `reinitialiserCouleurs` et plusieurs suppressions de personnes. */
-export function confirmationRequise(decision: Decision): boolean {
+/** Actions qui font disparaître un nom de la liste (`renommer` efface l'ancien). */
+const RETIRE_UN_NOM: ReadonlySet<string> = new Set(['supprimer', 'renommer']);
+
+/**
+ * Vrai pour `effacerHistorique`, `reinitialiserCouleurs` et plusieurs suppressions de personnes.
+ * Décision qui ne vient pas des règles (étage `decision`, `slm`, ou origine inconnue `null`) : toute
+ * `supprimer` ou `renommer` est aussi confirmée, même pour un seul nom (5.11). L'origine est
+ * obligatoire : en cas de doute, passer `null`, qui confirme.
+ */
+export function confirmationRequise(decision: Decision, origine: NomEtage | null): boolean {
   if (!formeValide(decision)) return false;
   const etapes = etapesDe(decision);
   const suppressions = etapes.filter((e) => e.action === 'supprimer').length;
+  if (origine !== 'regles' && etapes.some((e) => RETIRE_UN_NOM.has(e.action))) return true;
   return suppressions >= 2 || etapes.some((e) => e.action === 'effacerHistorique' || e.action === 'reinitialiserCouleurs');
 }
 
@@ -306,8 +315,9 @@ const CHANGE_LA_CIBLE: ReadonlySet<string> = new Set(['supprimer', 'renommer']);
  *   (« supprime les deux Marie » : autant d'étapes `supprimer` que d'homonymes, rien d'autre) ;
  * - deux étapes sur la même personne, dont une la supprime ou la renomme, sont refusées
  *   (`conflit-etapes`).
+ * `origine` est l'étage qui a rendu la décision (`null` si inconnu) : voir `confirmationRequise`.
  */
-export function planifier(decision: Decision, etat: Etat): Plan {
+export function planifier(decision: Decision, etat: Etat, origine: NomEtage | null): Plan {
   if (!formeValide(decision)) return refuser('forme-invalide');
   if (estEtapes(decision) && decision.actions.length === 0) return refuser('incompris');
   if (estRefus(decision)) return refuser(decision.code ?? 'incompris');
@@ -360,7 +370,7 @@ export function planifier(decision: Decision, etat: Etat): Plan {
     // `construire` n'est jamais null ici : testé plus haut.
     etapes.push(outil.construire?.(params, ids) as Etape);
   }
-  return { genre: 'etapes', etapes, confirmation: confirmationRequise(decision) };
+  return { genre: 'etapes', etapes, confirmation: confirmationRequise(decision, origine) };
 }
 
 // --- Exécution -------------------------------------------------------------

@@ -169,13 +169,13 @@ describe('confirmation', () => {
     for (const nom of n) actions.executer('ajouter', { nom });
     const d = decide(commande, etat(n));
     expect(d).not.toBeNull();
-    return { d: d as Decision, plan: planifier(d as Decision, magasin.lire()) };
+    return { d: d as Decision, plan: planifier(d as Decision, magasin.lire(), 'regles') };
   }
   it.each(['vide l’historique', 'remets toutes les couleurs par défaut', 'retire Paul et Zoé', 'retire tout le monde sauf Paul'])(
     'une action destructive (%s) demande confirmation, calculée par planifier',
     (commande) => {
       const { d, plan: p } = plan(commande);
-      expect(confirmationRequise(d)).toBe(true);
+      expect(confirmationRequise(d, 'regles')).toBe(true);
       expect(p).toMatchObject({ genre: 'etapes', confirmation: true });
     },
   );

@@ -8,7 +8,7 @@ import { creerFenetreInspection } from './chat/fenetre-inspection';
 import { creerInspection } from './chat/inspection';
 import { creerMicro, microDisponible } from './chat/micro';
 import { creerPanneauChat } from './chat/panneau-chat';
-import { lireReglages, type ReglagesChat } from './chat/reglages-chat';
+import { appliquerReglages, lireReglages, type ReglagesChat } from './chat/reglages-chat';
 import { creerClientStt } from './chat/stt';
 import type { OptionsEtages } from './chat/types';
 
@@ -20,10 +20,7 @@ const stockage = (): Storage => window.localStorage;
 const reglages = lireReglages(stockage);
 const options: Modifiable<OptionsEtages> = {};
 const appliquer = (r: ReglagesChat): void => {
-  if (r.modeleSlm === '') delete options.modele;
-  else options.modele = r.modeleSlm;
-  if (r.modeleDecision === '') delete options.modeleDecision;
-  else options.modeleDecision = r.modeleDecision;
+  appliquerReglages(options, r);
 };
 appliquer(reglages);
 const cascade = creerCascade({ fabriques: ETAGES_ENREGISTRES, options });

@@ -134,6 +134,21 @@
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 }
+/* Case à cocher : la case et son libellé sur une ligne, cible tactile de 44 px. */
+.chat__reglage--case {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.chat__case {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+.chat__reglage--case .panneau__etiquette {
+  cursor: pointer;
+}
 
 /* Écran étroit : tiroir fixé en bas, replié par défaut ; la roue reste visible au-dessus. */
 @media (max-width: 51.99rem) {

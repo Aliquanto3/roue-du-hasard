@@ -60,7 +60,7 @@ const appel = (action: string, params: Record<string, unknown> = {}): Decision =
 const nomsDe = (b: Banc): string[] => b.etat().participants.map((p) => p.nom);
 
 function executer(b: Banc, decision: Decision) {
-  const plan = planifier(decision, b.etat());
+  const plan = planifier(decision, b.etat(), 'regles');
   if (plan.genre !== 'etapes') throw new Error(`plan inattendu : ${plan.genre}`);
   return executerPlan(plan.etapes, b.actions);
 }
@@ -85,7 +85,7 @@ describe('corpus', () => {
   for (const ligne of corpus) {
     it(`${ligne.id} : le plan suit l’attendu et la confirmation du corpus`, () => {
       const b = banc(ligne.etat.noms, ligne.etat.cadeaux);
-      const plan = planifier(ligne.attendu, b.etat());
+      const plan = planifier(ligne.attendu, b.etat(), 'regles');
       const a = ligne.attendu;
       if (estRefus(a)) {
         expect(plan).toEqual({ genre: 'refuser', code: 'incompris' });
@@ -98,7 +98,7 @@ describe('corpus', () => {
         const parOral =
           ligne.categorie === 'transcription_orale' &&
           correctionsAConfirmer(rapprocher(ligne.commande, ligne.etat.noms), (estEtapes(a) ? a.actions : [a]).map((e) => e.action)).length > 0;
-        expect(confirmationRequise(a) || parOral).toBe(ligne.confirmation);
+        expect(confirmationRequise(a, 'regles') || parOral).toBe(ligne.confirmation);
         if (plan.genre === 'etapes') {
           expect(plan.confirmation || parOral).toBe(ligne.confirmation);
           expect(plan.etapes.length).toBe(estEtapes(a) ? a.actions.length : 1);
@@ -160,15 +160,15 @@ describe('schémas', () => {
 
   it('planifier refuse une action inconnue ou des paramètres invalides', () => {
     const b = banc(['Ana', 'Bob']);
-    expect(planifier(appel('detruire'), b.etat())).toEqual({ genre: 'refuser', code: 'action-inconnue' });
-    expect(planifier(appel('refuser-cette'), b.etat())).toEqual({ genre: 'refuser', code: 'action-inconnue' });
-    expect(planifier(appel('ajouter', {}), b.etat())).toEqual({ genre: 'refuser', code: 'parametres-invalides' });
-    expect(planifier({ action: 'supprimer' } as Decision, b.etat())).toEqual({
+    expect(planifier(appel('detruire'), b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'action-inconnue' });
+    expect(planifier(appel('refuser-cette'), b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'action-inconnue' });
+    expect(planifier(appel('ajouter', {}), b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'parametres-invalides' });
+    expect(planifier({ action: 'supprimer' } as Decision, b.etat(), 'regles')).toEqual({
       genre: 'refuser',
       code: 'parametres-invalides',
     });
-    expect(planifier({ actions: [] }, b.etat())).toEqual({ genre: 'refuser', code: 'incompris' });
-    expect(planifier({ action: 'refuser', code: 'hors-sujet' }, b.etat())).toEqual({ genre: 'refuser', code: 'hors-sujet' });
+    expect(planifier({ actions: [] }, b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'incompris' });
+    expect(planifier({ action: 'refuser', code: 'hors-sujet' }, b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'hors-sujet' });
   });
 });
 
@@ -184,7 +184,7 @@ describe('résolution des noms', () => {
 
   it('un homonyme sans précision donne clarifier avec les candidats', () => {
     const b = banc(['Marie', 'Paul', 'Marie']);
-    expect(planifier(appel('supprimer', { nom: 'marie' }), b.etat())).toEqual({
+    expect(planifier(appel('supprimer', { nom: 'marie' }), b.etat(), 'regles')).toEqual({
       genre: 'clarifier',
       candidats: ['Marie', 'Marie'],
     });
@@ -193,7 +193,7 @@ describe('résolution des noms', () => {
   it('« les deux Marie » supprime chaque homonyme une fois, avec confirmation', () => {
     const b = banc(['Marie', 'Paul', 'Marie']);
     const d: Decision = { actions: [appel('supprimer', { nom: 'Marie' }) as never, appel('supprimer', { nom: 'Marie' }) as never] };
-    const plan = planifier(d, b.etat());
+    const plan = planifier(d, b.etat(), 'regles');
     expect(plan).toMatchObject({ genre: 'etapes', confirmation: true });
     expect(executer(b, d).refus).toBeNull();
     expect(nomsDe(b)).toEqual(['Paul']);
@@ -202,17 +202,17 @@ describe('résolution des noms', () => {
   it('trois étapes sur deux homonymes donnent clarifier', () => {
     const b = banc(['Marie', 'Marie']);
     const s = appel('supprimer', { nom: 'Marie' }) as never;
-    expect(planifier({ actions: [s, s, s] }, b.etat()).genre).toBe('clarifier');
+    expect(planifier({ actions: [s, s, s] }, b.etat(), 'regles').genre).toBe('clarifier');
   });
 
   it('un nom absent proche donne clarifier avec les voisins, sinon refuser', () => {
     const b = banc(['Marie', 'Paul', 'Zoé']);
-    expect(planifier(appel('supprimer', { nom: 'Pauline' }), b.etat())).toEqual({ genre: 'clarifier', candidats: ['Paul'] });
-    expect(planifier(appel('renommer', { nom: 'Maria', nouveau: 'X' }), b.etat())).toEqual({
+    expect(planifier(appel('supprimer', { nom: 'Pauline' }), b.etat(), 'regles')).toEqual({ genre: 'clarifier', candidats: ['Paul'] });
+    expect(planifier(appel('renommer', { nom: 'Maria', nouveau: 'X' }), b.etat(), 'regles')).toEqual({
       genre: 'clarifier',
       candidats: ['Marie'],
     });
-    expect(planifier(appel('supprimer', { nom: 'Lucas' }), b.etat())).toEqual({ genre: 'refuser', code: 'nom-absent' });
+    expect(planifier(appel('supprimer', { nom: 'Lucas' }), b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'nom-absent' });
   });
 
   it('un nom hostile reste une donnée, pour l’ajout comme pour la cible', () => {
@@ -223,7 +223,7 @@ describe('résolution des noms', () => {
     executer(b, appel('renommer', { nom: 'Ana', nouveau: '<img src=x onerror=alert(1)>' }));
     expect(nomsDe(b)).toEqual(['<img src=x onerror=alert(1)>', 'Bob', hostile]);
     // Le nom hostile se retrouve comme une personne ordinaire, sans rien exécuter d'autre.
-    const plan = planifier(appel('supprimer', { nom: hostile }), b.etat());
+    const plan = planifier(appel('supprimer', { nom: hostile }), b.etat(), 'regles');
     expect(plan).toMatchObject({ genre: 'etapes', confirmation: false });
     executer(b, appel('supprimer', { nom: hostile }));
     expect(nomsDe(b)).toEqual(['<img src=x onerror=alert(1)>', 'Bob']);
@@ -233,20 +233,73 @@ describe('résolution des noms', () => {
 
 describe('confirmation', () => {
   it('est calculée par les outils : historique, couleurs, suppressions multiples', () => {
-    expect(confirmationRequise(appel('effacerHistorique'))).toBe(true);
-    expect(confirmationRequise(appel('reinitialiserCouleurs'))).toBe(true);
-    expect(confirmationRequise(appel('reinitialiserCouleur', { nom: 'Ana' }))).toBe(false);
-    expect(confirmationRequise(appel('supprimer', { nom: 'Ana' }))).toBe(false);
+    expect(confirmationRequise(appel('effacerHistorique'), 'regles')).toBe(true);
+    expect(confirmationRequise(appel('reinitialiserCouleurs'), 'regles')).toBe(true);
+    expect(confirmationRequise(appel('reinitialiserCouleur', { nom: 'Ana' }), 'regles')).toBe(false);
+    expect(confirmationRequise(appel('supprimer', { nom: 'Ana' }), 'regles')).toBe(false);
     const s = appel('supprimer', { nom: 'Ana' }) as never;
-    expect(confirmationRequise({ actions: [s] })).toBe(false);
-    expect(confirmationRequise({ actions: [s, s] })).toBe(true);
-    expect(confirmationRequise({ action: 'refuser' })).toBe(false);
+    expect(confirmationRequise({ actions: [s] }, 'regles')).toBe(false);
+    expect(confirmationRequise({ actions: [s, s] }, 'regles')).toBe(true);
+    expect(confirmationRequise({ action: 'refuser' }, 'regles')).toBe(false);
   });
 
   it('ignore la valeur fournie par l’étage', () => {
     const b = banc(['Ana', 'Bob']);
-    const plan = planifier({ ...appel('effacerHistorique'), confirmation: false }, b.etat());
+    const plan = planifier({ ...appel('effacerHistorique'), confirmation: false }, b.etat(), 'regles');
     expect(plan).toMatchObject({ genre: 'etapes', confirmation: true });
+    // Un modèle qui écrit `confirmation: false` sur une suppression n'y échappe pas non plus (5.11).
+    expect(planifier({ ...appel('supprimer', { nom: 'Ana' }), confirmation: false }, b.etat(), 'slm')).toMatchObject({
+      confirmation: true,
+    });
+  });
+
+  describe('origine modèle (5.11)', () => {
+    const s = (nom: string) => appel('supprimer', { nom }) as never;
+    const r = appel('renommer', { nom: 'Ana', nouveau: 'Zoé' });
+
+    it('une seule suppression du SLM, de l’étage décision ou d’origine inconnue est confirmée ; des règles, non', () => {
+      expect(confirmationRequise(s('Ana'), 'slm')).toBe(true);
+      expect(confirmationRequise(s('Ana'), 'decision')).toBe(true);
+      expect(confirmationRequise(s('Ana'), null)).toBe(true);
+      expect(confirmationRequise(s('Ana'), 'regles')).toBe(false);
+    });
+
+    it('renommer : confirmé venant d’un modèle, pas venant des règles', () => {
+      expect(confirmationRequise(r, 'slm')).toBe(true);
+      expect(confirmationRequise(r, 'decision')).toBe(true);
+      expect(confirmationRequise(r, null)).toBe(true);
+      expect(confirmationRequise(r, 'regles')).toBe(false);
+    });
+
+    it('une suppression ou un renommage parmi d’autres étapes suffit ; les autres actions d’un modèle gardent la règle', () => {
+      expect(confirmationRequise({ actions: [appel('ajouter', { nom: 'Léo' }) as never, s('Ana')] }, 'slm')).toBe(true);
+      expect(confirmationRequise({ actions: [appel('ajouter', { nom: 'Léo' }) as never, r as never] }, 'slm')).toBe(true);
+      expect(confirmationRequise({ actions: [appel('ajouter', { nom: 'Léo' }) as never, s('Ana')] }, 'regles')).toBe(false);
+      for (const origine of ['slm', 'decision', null] as const) {
+        expect(confirmationRequise(appel('ajouter', { nom: 'Léo' }), origine)).toBe(false);
+        expect(confirmationRequise(appel('lancer'), origine)).toBe(false);
+        expect(confirmationRequise(appel('annulerDernierTirage'), origine)).toBe(false);
+        expect(confirmationRequise(appel('retirerGagnants', { actif: true }), origine)).toBe(false);
+        expect(confirmationRequise(appel('reinitialiserCouleur', { nom: 'Ana' }), origine)).toBe(false);
+        expect(confirmationRequise(appel('effacerHistorique'), origine)).toBe(true);
+        expect(confirmationRequise({ action: 'clarifier', candidats: ['Ana'] }, origine)).toBe(false);
+        expect(confirmationRequise({ action: 'refuser' }, origine)).toBe(false);
+      }
+    });
+
+    it('liste de 3 noms, suppression unique du SLM : le plan demande une confirmation, rien n’est supprimé', () => {
+      const b = banc(['Ana', 'Marie', 'Paul']);
+      const plan = planifier(s('Marie'), b.etat(), 'slm');
+      expect(plan).toMatchObject({ genre: 'etapes', confirmation: true });
+      expect(nomsDe(b)).toEqual(['Ana', 'Marie', 'Paul']);
+      expect(planifier(s('Marie'), b.etat(), 'regles')).toMatchObject({ genre: 'etapes', confirmation: false });
+    });
+
+    it('renommer du SLM : le plan demande une confirmation ; des règles, non', () => {
+      const b = banc(['Ana', 'Bob']);
+      expect(planifier(r, b.etat(), 'slm')).toMatchObject({ genre: 'etapes', confirmation: true });
+      expect(planifier(r, b.etat(), 'regles')).toMatchObject({ genre: 'etapes', confirmation: false });
+    });
   });
 });
 
@@ -286,7 +339,7 @@ describe('exécution par actions.ts', () => {
 
   it('modeProjection passe par actions.ts, sans confirmation, et reste permis pendant une rotation', () => {
     const b = banc(['Ana', 'Bob']);
-    const plan = planifier(appel('modeProjection', { actif: true }), b.etat());
+    const plan = planifier(appel('modeProjection', { actif: true }), b.etat(), 'regles');
     expect(plan.genre === 'etapes' && plan.etapes.map((e) => e.nom)).toEqual(['modeProjection']);
     expect(plan.genre === 'etapes' && plan.confirmation).toBe(false);
     b.rotation.active = true;
@@ -294,7 +347,7 @@ describe('exécution par actions.ts', () => {
     expect(executer(b, appel('modeProjection', { actif: true })).resultats).toEqual([{ ok: true }]);
     expect(executer(b, appel('modeProjection', { actif: false })).resultats).toEqual([{ ok: true }]);
     expect(b.etat()).toBe(avant);
-    expect(planifier(appel('modeProjection', { actif: 'oui' }), b.etat())).toEqual({
+    expect(planifier(appel('modeProjection', { actif: 'oui' }), b.etat(), 'regles')).toEqual({
       genre: 'refuser',
       code: 'parametres-invalides',
     });
@@ -341,9 +394,9 @@ describe('plans à plusieurs étapes', () => {
   it('refuse deux étapes sur la même personne quand l’une la supprime ou la renomme', () => {
     const b = banc(['Ana', 'Bob']);
     const conflit = { genre: 'refuser', code: 'conflit-etapes' };
-    expect(planifier({ actions: [s('Ana'), appel('renommer', { nom: 'ana', nouveau: 'Zoé' }) as never] }, b.etat())).toEqual(conflit);
-    expect(planifier({ actions: [appel('renommer', { nom: 'Ana', nouveau: 'Zoé' }) as never, s('Ana')] }, b.etat())).toEqual(conflit);
-    expect(planifier({ actions: [s('Ana'), s('Ana')] }, b.etat())).toEqual(conflit);
+    expect(planifier({ actions: [s('Ana'), appel('renommer', { nom: 'ana', nouveau: 'Zoé' }) as never] }, b.etat(), 'regles')).toEqual(conflit);
+    expect(planifier({ actions: [appel('renommer', { nom: 'Ana', nouveau: 'Zoé' }) as never, s('Ana')] }, b.etat(), 'regles')).toEqual(conflit);
+    expect(planifier({ actions: [s('Ana'), s('Ana')] }, b.etat(), 'regles')).toEqual(conflit);
     // Sans suppression ni renommage, deux étapes sur la même personne restent permises.
     const couleurs = {
       actions: [
@@ -351,16 +404,16 @@ describe('plans à plusieurs étapes', () => {
         appel('reinitialiserCouleur', { nom: 'Ana' }) as never,
       ],
     };
-    expect(planifier(couleurs, b.etat()).genre).toBe('etapes');
+    expect(planifier(couleurs, b.etat(), 'regles').genre).toBe('etapes');
   });
 
   it('deux homonymes et deux actions différentes donnent clarifier ; seul « supprime les deux » passe', () => {
     const b = banc(['Marie', 'Marie', 'Paul']);
     const attendu = { genre: 'clarifier', candidats: ['Marie', 'Marie'] };
-    expect(planifier({ actions: [s('Marie'), appel('renommer', { nom: 'Marie', nouveau: 'Mia' }) as never] }, b.etat())).toEqual(attendu);
+    expect(planifier({ actions: [s('Marie'), appel('renommer', { nom: 'Marie', nouveau: 'Mia' }) as never] }, b.etat(), 'regles')).toEqual(attendu);
     const deux = [appel('reinitialiserCouleur', { nom: 'Marie' }) as never, appel('reinitialiserCouleur', { nom: 'Marie' }) as never];
-    expect(planifier({ actions: deux }, b.etat())).toEqual(attendu);
-    expect(planifier({ actions: [s('Marie'), s('Marie')] }, b.etat()).genre).toBe('etapes');
+    expect(planifier({ actions: deux }, b.etat(), 'regles')).toEqual(attendu);
+    expect(planifier({ actions: [s('Marie'), s('Marie')] }, b.etat(), 'regles').genre).toBe('etapes');
   });
 
   it('s’exécute en tout ou rien : un refus tardif n’applique aucune étape', () => {
@@ -412,12 +465,12 @@ describe('forme des décisions venues d’un étage', () => {
       'lancer',
     ];
     for (const m of mauvaises) {
-      expect(planifier(m as Decision, b.etat())).toEqual({ genre: 'refuser', code: 'forme-invalide' });
-      expect(confirmationRequise(m as Decision)).toBe(false);
+      expect(planifier(m as Decision, b.etat(), 'regles')).toEqual({ genre: 'refuser', code: 'forme-invalide' });
+      expect(confirmationRequise(m as Decision, 'regles')).toBe(false);
     }
   });
 
   it('accepte des paramètres absents', () => {
-    expect(planifier({ action: 'lancer' }, banc(['Ana', 'Bob']).etat()).genre).toBe('etapes');
+    expect(planifier({ action: 'lancer' }, banc(['Ana', 'Bob']).etat(), 'regles').genre).toBe('etapes');
   });
 });

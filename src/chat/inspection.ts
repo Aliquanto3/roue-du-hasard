@@ -365,7 +365,8 @@ export function versCorpus(texte: string, lot: 'dev' | 'test' | 'test2'): LigneC
       commande: brute['commande'],
       etat: brute['etat'] as unknown as EtatChat,
       attendu,
-      confirmation: confirmationRequise(attendu),
+      // Un attendu du corpus n'a pas d'origine : il garde la règle des règles.
+      confirmation: confirmationRequise(attendu, 'regles'),
     });
   }
   return lignes;

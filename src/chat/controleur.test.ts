@@ -5,7 +5,7 @@ import { creerCascade } from './cascade';
 import { creerInspection } from './inspection';
 import { avisIndisponibilite, creerControleur, modeleIndisponible, type Controleur } from './controleur';
 import { TEXTES_CHAT } from './textes';
-import type { Decision, DecisionAction, EtatChat, Etage, RaisonIndisponible } from './types';
+import type { Decision, DecisionAction, EtatChat, Etage, NomEtage, RaisonIndisponible } from './types';
 
 interface Banc {
   c: Controleur;
@@ -21,9 +21,10 @@ function etageScripte(
   script: Record<string, Decision>,
   vus: EtatChat[],
   lent: { attente: Promise<void> | null },
+  nom: NomEtage = 'regles',
 ): Etage {
   return {
-    nom: 'regles',
+    nom,
     async decider(commande, etat, signal) {
       vus.push(etat);
       if (lent.attente) await lent.attente;
@@ -460,6 +461,117 @@ describe('controleur du panneau', () => {
         TEXTES_CHAT.avisIndisponible,
       );
     });
+  });
+});
+
+describe('confirmation des suppressions et renommages venus d’un modèle (5.11)', () => {
+  /** Étage modèle scripté (frontière externe : le moteur), après des règles qui ne comprennent rien. */
+  const modele = (script: Record<string, Decision>, nom: NomEtage = 'slm'): Etage => etageScripte(script, [], { attente: null }, nom);
+
+  it('une seule suppression rendue par le SLM : carte de confirmation, rien supprimé avant la réponse', async () => {
+    const b = banc({}, ['Ana', 'Marie', 'Paul'], [modele({ 'vire Marie': appel('supprimer', { nom: 'Marie' }) })]);
+    await b.c.envoyer('vire Marie');
+    expect(b.noms()).toEqual(['Ana', 'Marie', 'Paul']);
+    expect(b.c.etat().attente).toEqual({ genre: 'confirmer', recapitulatif: ['Supprimer : Marie'] });
+    expect(textes(b).at(-1)).toBe(TEXTES_CHAT.confirmer);
+    b.c.annuler();
+    expect(b.noms()).toEqual(['Ana', 'Marie', 'Paul']);
+    await b.c.envoyer('vire Marie');
+    b.c.confirmer();
+    expect(b.noms()).toEqual(['Ana', 'Paul']);
+  });
+
+  it('la même suppression rendue par l’étage décision est confirmée aussi', async () => {
+    const b = banc({}, ['Ana', 'Marie', 'Paul'], [modele({ 'vire Marie': appel('supprimer', { nom: 'Marie' }) }, 'decision')]);
+    await b.c.envoyer('vire Marie');
+    expect(b.c.etat().attente?.genre).toBe('confirmer');
+    expect(b.noms()).toHaveLength(3);
+  });
+
+  it('« supprime Marie » résolu par les règles : exécuté sans confirmation', async () => {
+    const b = banc({ 'supprime Marie': appel('supprimer', { nom: 'Marie' }) }, ['Ana', 'Marie', 'Paul']);
+    await b.c.envoyer('supprime Marie');
+    expect(b.noms()).toEqual(['Ana', 'Paul']);
+    expect(b.c.etat().attente).toBeNull();
+    expect(textes(b).at(-1)).toBe(TEXTES_CHAT.fait);
+  });
+
+  it('renommer rendu par le SLM : confirmé ; le même renommer venu des règles ne l’est pas', async () => {
+    const renommer = appel('renommer', { nom: 'Paul', nouveau: 'Paulo' });
+    const b = banc({}, ['Ana', 'Paul'], [modele({ 'appelle Paul Paulo': renommer })]);
+    await b.c.envoyer('appelle Paul Paulo');
+    expect(b.c.etat().attente).toEqual({ genre: 'confirmer', recapitulatif: ['Renommer : Paul, Paulo'] });
+    expect(b.noms()).toEqual(['Ana', 'Paul']);
+    const r = banc({ 'appelle Paul Paulo': renommer }, ['Ana', 'Paul']);
+    await r.c.envoyer('appelle Paul Paulo');
+    expect(r.noms()).toEqual(['Ana', 'Paulo']);
+    expect(r.c.etat().attente).toBeNull();
+  });
+
+  it('un ajout rendu par le SLM reste exécuté sans confirmation', async () => {
+    const b = banc({}, ['Ana'], [modele({ 'mets Léo': appel('ajouter', { nom: 'Léo' }) })]);
+    await b.c.envoyer('mets Léo');
+    expect(b.noms()).toEqual(['Ana', 'Léo']);
+    expect(b.c.etat().attente).toBeNull();
+  });
+
+  it('clarification du SLM entre deux noms, relance résolue par les règles : la suppression est quand même confirmée', async () => {
+    const b = banc(
+      { 'supprime la première Bob': appel('supprimer', { nom: 'Bob' }) },
+      ['Ana', 'Bob', 'Cy'],
+      [modele({ 'supprime la première': { action: 'clarifier', candidats: ['Ana', 'Bob'] } })],
+    );
+    await b.c.envoyer('supprime la première');
+    expect(b.c.etat().attente).toEqual({ genre: 'clarifier', candidats: ['Ana', 'Bob'] });
+    b.c.choisir('Bob');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.noms()).toEqual(['Ana', 'Bob', 'Cy']);
+    expect(b.c.etat().attente).toEqual({ genre: 'confirmer', recapitulatif: ['Supprimer : Bob'] });
+    b.c.confirmer();
+    expect(b.noms()).toEqual(['Ana', 'Cy']);
+  });
+
+  it('clarification des règles, relance résolue par les règles : pas de confirmation (comportement d’avant)', async () => {
+    const b = banc(
+      {
+        'supprime la première': { action: 'clarifier', candidats: ['Ana', 'Bob'] },
+        'supprime la première Bob': appel('supprimer', { nom: 'Bob' }),
+      },
+      ['Ana', 'Bob', 'Cy'],
+    );
+    await b.c.envoyer('supprime la première');
+    b.c.choisir('Bob');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.noms()).toEqual(['Ana', 'Cy']);
+  });
+
+  it('nom approché rendu par le SLM, précisé par l’utilisateur : la suppression corrigée est confirmée', async () => {
+    const b = banc({}, ['Marie', 'Marion', 'Paul'], [modele({ 'vire Mari': appel('supprimer', { nom: 'Mari' }) })]);
+    await b.c.envoyer('vire Mari');
+    expect(b.c.etat().attente?.genre).toBe('clarifier');
+    b.c.choisir('Marion');
+    expect(b.noms()).toEqual(['Marie', 'Marion', 'Paul']);
+    expect(b.c.etat().attente).toEqual({ genre: 'confirmer', recapitulatif: ['Supprimer : Marion'] });
+    b.c.confirmer();
+    expect(b.noms()).toEqual(['Marie', 'Paul']);
+  });
+
+  it('avis « réflexion non acceptée » : une seule fois par modèle, hors du fil', async () => {
+    let refuse: string | null = null;
+    const slm: Etage & { reflexionRefusee(): string | null } = {
+      nom: 'slm',
+      reflexionRefusee: () => refuse,
+      decider: () => Promise.resolve(null),
+    };
+    const b = banc({}, [], [slm]);
+    await b.c.envoyer('a');
+    expect(b.c.etat().avis).toBeNull();
+    refuse = 'gemma3:1b';
+    await b.c.envoyer('b');
+    const avis = TEXTES_CHAT.avisReflexionRefusee('gemma3:1b');
+    expect(b.c.etat().avis).toBe(avis);
+    expect(avis).toBe('Le modèle « gemma3:1b » n’accepte pas la réflexion : il répond sans elle.');
+    expect(textes(b)).not.toContain(avis);
   });
 });
 
