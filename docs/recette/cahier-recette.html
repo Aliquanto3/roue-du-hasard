@@ -87,7 +87,7 @@
 <body>
 <header class="tete">
   <h1>Cahier de recette — Roue du hasard</h1>
-  <p class="sous">Cinq recettes avant les releases v1.0.0 à v1.3.0. Tes réponses restent dans ce navigateur, rien n'est envoyé.</p>
+  <p class="sous">Quatre recettes avant les releases v1.0.0 à v1.3.0 (le lot test2 a déjà été relu le 2026-12-21). Tes réponses restent dans ce navigateur, rien n'est envoyé.</p>
   <div class="barre">
     <button type="button" class="principal" id="btn-exporter">Télécharger le compte rendu</button>
     <button type="button" id="btn-copier">Copier le compte rendu</button>
@@ -129,7 +129,7 @@ const RECETTES = [
   {
     id: 'accueil', onglet: 'Accueil', titre: 'Accueil et décisions à confirmer', libelles: LIBELLES_DECISION,
     intro: [
-      'Ordre conseillé : la V1.0 d\'abord (elle débloque la première release et la page GitHub Pages dont le téléphone a besoin), puis la relecture de `test2` (elle débloque l\'essai des moteurs), puis le chat, les appareils et la voix en salle.',
+      'Ordre conseillé : la V1.0 d\'abord (elle débloque `v1.0.0` et la page GitHub Pages dont le téléphone a besoin), puis le chat (`v1.1.0`), les appareils (`v1.2.0`) et la voix en salle (`v1.3.0`). La relecture de `test2`, l\'essai des moteurs (5.8) et les réglages retenus (5.11) sont terminés ; l\'onglet `Lot test2` reste disponible en consultation.',
       'Pour chaque point : **OK**, **KO** ou **Sans objet**, et un commentaire si besoin (conseillé pour chaque KO). Les réponses sont gardées dans ce navigateur, même après fermeture.',
       'À la fin d\'une recette : « Télécharger le compte rendu » et dépose le fichier dans `docs/recette/` du dépôt, ou colle-le dans la conversation. Je corrige les KO, puis je publie la release.',
     ],
@@ -146,7 +146,7 @@ const RECETTES = [
           ref: 'Story 6.3' },
         { id: 'd-3', titre: 'Trois stories fusionnées sans les tests macOS',
           faire: ['Lire la conséquence ci-contre.'],
-          attendu: 'Le 4 novembre, GitHub n\'avait plus de machines macOS disponibles. Les stories 5.10, 6.2 et 6.3 sont passées sur les tests Windows et Linux seulement. La logique concernée ne dépend pas du système, et les tests de `main` sont verts depuis. « Validé » = on garde ainsi. La recette sur Mac (`ap-12`) sert de contrôle.',
+          attendu: 'Le 4 novembre, GitHub n\'avait plus de machines macOS disponibles. Les stories 5.10, 6.2 et 6.3 sont passées sur Windows et Linux seulement. La CI complète 10/10 (dont macOS) est repassée au vert sur les stories 5.8 et 5.11 le 2026-12-21. « Validé » = on garde ainsi. La recette sur Mac (`ap-12`) sert de contrôle.',
           ref: 'Run, 2026-11-04' },
       ] },
     ],
@@ -269,8 +269,9 @@ const RECETTES = [
     ],
   },
   {
-    id: 'test2', onglet: 'Lot test2', titre: 'Relecture du lot de test `test2` (91 commandes)', test2: true, libelles: LIBELLES_T2,
+    id: 'test2', onglet: 'Lot test2 (fait)', titre: 'Relecture du lot de test `test2` (91 commandes — relu le 2026-12-21)', test2: true, libelles: LIBELLES_T2,
     intro: [
+      'Déjà relu le 2026-12-21 avant l\'essai des moteurs (5.8). Cet onglet reste disponible en consultation si tu veux reparcourir `docs/v1.1/corpus-test2.jsonl`.',
       'Ce lot sert à mesurer honnêtement les moteurs du chat (essai 5.8). Il a été écrit par un agent qui n\'avait pas vu les règles. Ta relecture vérifie que chaque résultat attendu est bien celui que tu voudrais.',
       'Pour chaque ligne : **Juste**, **Faux** (dire en commentaire ce qui est attendu) ou **À discuter**. Les corrections iront dans le lot, jamais dans les règles du chat.',
       'Rappels : un nom ressemblant à une consigne reste un nom ; pendant une rotation, tout ce qui modifie la liste ou le tirage est refusé ; vider, effacer l\'historique et les suppressions multiples demandent confirmation ; un nom en double sans précision donne une question (`clarifier`).',
@@ -291,15 +292,18 @@ const RECETTES = [
   },
   {
     id: 'chat', onglet: 'V1.1 · chat', titre: 'Recette V1.1 — le chat écrit', release: 'v1.1.0', contexte: true,
-    intro: ['À faire après l\'essai des moteurs (5.8), qui fixe le modèle de chat et la cascade par défaut (rapport `docs/v1.1/essai-moteurs.md`). Chrome sur le PC 2.'],
+    intro: [
+      'Essai des moteurs (5.8) et réglages retenus (5.11) appliqués : cascade conseillée = règles + `lfm3:1.7b-q4_K_M` avec réflexion (délai 8 s, sans étage 2).',
+      'Par défaut, le chat démarre en règles seules (champs modèles vides) tant que le seuil de déploiement retenu n\'est pas atteint (≥ 150 verdicts, ≥ 85 % justes, 0 destructive sans confirmation, p95 < 8 s).',
+    ],
     preparation: [
       'Terminal 1, Ollama limité à la page du chat :',
       { cmd: '$env:OLLAMA_ORIGINS = "http://localhost:5200"; ollama serve' },
-      'Terminal 2, modèles (le modèle de chat dépend de l\'essai 5.8) :',
-      { cmd: 'ollama pull tev1:0.8b' },
+      'Terminal 2, modèle SLM conseillé par l\'essai 5.8 (sans étage 2) :',
+      { cmd: 'ollama pull lfm3:1.7b-q4_K_M' },
       'Terminal 2, dans le dépôt :',
       { cmd: 'npm run build; npm run chat' },
-      'Ouvrir `http://localhost:5200` dans Chrome (pas `127.0.0.1`). Dans le panneau du chat, « Réglages du modèle » : modèle de décision `tev1:0.8b`, modèle de chat selon l\'essai.',
+      'Ouvrir `http://localhost:5200` dans Chrome (pas `127.0.0.1`). Dans le panneau du chat, « Réglages du modèle » : laisser « Modèle de décision » vide (facultatif, sans gain mesuré en 5.8), saisir `lfm3:1.7b-q4_K_M` comme modèle SLM et vérifier que « Réflexion du modèle » est cochée par défaut.',
     ],
     listes: LISTES_CHAT,
     sections: [
@@ -315,9 +319,9 @@ const RECETTES = [
         { id: 'ch-03', titre: 'Ajouter', ref: 'Critère < 3 s',
           faire: ['« ajoute Marie, Paul et Léa »'],
           attendu: 'Les trois noms sur la roue en moins de 3 secondes.' },
-        { id: 'ch-04', titre: 'Retirer une personne', ref: 'F1',
-          faire: ['« enlève Paul »'],
-          attendu: 'Paul retiré, sans confirmation (une seule personne).' },
+        { id: 'ch-04', titre: 'Retirer une personne (règles)', ref: 'F1, Story 5.11',
+          faire: ['« enlève Paul » (résolu par l\'étage `regles`).'],
+          attendu: 'Paul retiré, sans confirmation (une seule personne, résolu par les règles ; vérifier dans l\'inspection que l\'étage est `regles`).' },
         { id: 'ch-05', titre: 'Retirer plusieurs personnes', ref: 'Confirmation',
           faire: ['« retire Marie et Léa », puis Annuler.', 'Recommencer et Confirmer.'],
           attendu: 'Une carte « Confirmer / Annuler » récapitule. Annuler ne change rien, Confirmer retire les deux.' },
@@ -342,9 +346,15 @@ const RECETTES = [
         { id: 'ch-12', titre: 'Lancer, et refus pendant la rotation', ref: 'F6, F8',
           faire: ['« fais tourner la roue », puis, pendant la rotation, « ajoute Hugo ».'],
           attendu: 'Rotation normale, tirage fait par l\'application. Pendant la rotation, refus avec le même message que l\'interface.' },
-        { id: 'ch-13', titre: 'Actions destructives', ref: 'Confirmation',
+        { id: 'ch-13', titre: 'Actions destructives (règles)', ref: 'Confirmation',
           faire: ['« annule le dernier tirage »', '« efface l\'historique »', '« vide la liste »'],
           attendu: 'Effacer l\'historique et vider la liste demandent confirmation.' },
+        { id: 'ch-13b', titre: 'Suppression ou renommage décidé par le SLM', ref: 'Story 5.11',
+          faire: ['Avec `lfm3:1.7b-q4_K_M` actif, utiliser une tournure libre non couverte par les règles, par ex. « fais sortir Paul du tirage », puis « change le prénom de Léa en Léane » (vérifier dans l\'inspection que l\'étage est `slm`).'],
+          attendu: 'Même pour une seule personne, toute suppression et tout renommage décidé par un modèle demande toujours confirmation avant exécution.' },
+        { id: 'ch-13c', titre: 'Réglage « Réflexion du modèle »', ref: 'Story 5.11',
+          faire: ['Vérifier que la case « Réflexion du modèle » est cochée par défaut, la décocher, recharger la page (F5), puis la recocher.'],
+          attendu: 'Le réglage est conservé au rechargement. Sur un modèle qui refuse `think` (HTTP 400), la commande est rejouée sans réflexion avec un avis discret unique.' },
         { id: 'ch-14', titre: 'Mode projection par le chat', ref: 'F18',
           faire: ['« active le mode projection », puis « quitte le mode projection ».'],
           attendu: 'Pleine fenêtre (le vrai plein écran exige un clic), puis retour normal.' },
@@ -375,17 +385,17 @@ const RECETTES = [
           attendu: 'Fichier `roue-inspection-AAAA-MM-JJ.json` téléchargé ; l\'effacement demande confirmation. Garder le fichier pour moi.' },
       ] },
       { titre: 'Confort', items: [
-        { id: 'ch-22', titre: 'Rapidité ressentie', ref: 'Critère < 3 s',
-          faire: ['Noter en commentaire le délai de la première commande (chargement du modèle) et des suivantes.'],
-          attendu: 'Moins de 3 secondes pour une action simple, hors première commande.' },
+        { id: 'ch-22', titre: 'Rapidité ressentie', ref: 'Essai 5.8 / 5.11',
+          faire: ['Noter en commentaire le délai des commandes simples (règles), de la première commande SLM (chargement) et des tournures libres suivantes (SLM avec réflexion).'],
+          attendu: 'Instantané (< 1 s) sur les règles ; pour les tournures libres passées au SLM réfléchi, typiquement 4 à 7 s et sous le délai de 8 s (coupure propre au-delà).' },
         { id: 'ch-23', titre: 'Fenêtre étroite', ref: 'Story 5.5',
           faire: ['Réduire la fenêtre à environ 600 px de large, ouvrir le chat, puis Échap.'],
           attendu: 'Le chat devient un tiroir en bas qui ne cache pas la roue ; Échap le replie.' },
       ] },
       { titre: 'Verdict', items: [
-        { id: 'ch-24', titre: 'Seuil de déploiement', ref: 'V1.1, inspection',
-          faire: ['Noter en commentaire le taux de justes obtenu, le nombre de verdicts, et le taux minimal que tu exiges pour proposer le chat.'],
-          attendu: 'Le seuil est fixé.' },
+        { id: 'ch-24', titre: 'Progression vers le seuil de déploiement retenu', ref: 'Décision 5.8 / 5.11',
+          faire: ['Noter en commentaire : nombre de verdicts, taux de justes, p95 de latence et nombre d\'actions destructives sans confirmation.'],
+          attendu: 'Seuil fixé le 2026-12-21 pour activer un modèle par défaut : ≥ 150 verdicts manuels, ≥ 85 % justes, 0 destructive sans confirmation, p95 < 8 s. Tant qu\'il n\'est pas atteint, le chat reste en règles seules par défaut.' },
         { id: 'ch-25', titre: 'Publier la v1.1.0 ?', ref: 'Story 5.9',
           faire: ['Relire les KO.'],
           attendu: 'OK = je publie la v1.1.0 avec `roue.html` et `roue-chat.html`, et je mets le portfolio à jour.' },
@@ -477,7 +487,7 @@ const RECETTES = [
   {
     id: 'voix', onglet: 'V1.3 · voix', titre: 'Recette V1.3 — la voix, en salle', release: 'v1.3.0', contexte: true,
     intro: [
-      'Sur le PC 2 (whisper.cpp y est installé). Une première série au calme, puis la même avec du bruit de fête : musique et conversations, micro à 1 ou 2 mètres.',
+      'Sur le poste équipé de whisper.cpp (PC 2, ou tour avec GPU libre ; ~2,2 Go VRAM pour `lfm3:1.7b-q4_K_M` + STT). Une première série au calme, puis la même avec du bruit de fête : musique et conversations, micro à 1 ou 2 mètres.',
       'L\'audio n\'est ni gardé ni envoyé ailleurs qu\'au service local de transcription.',
     ],
     preparation: [
