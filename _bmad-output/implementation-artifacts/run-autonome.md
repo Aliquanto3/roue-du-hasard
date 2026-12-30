@@ -50,7 +50,7 @@ Le sprint 5 avance pendant les attentes du sprint 4 (GPU, recette) ; l'ordre des
 
 ## Règles
 
-- Enchaînement par story : `dev-story` (Sonnet), `second-avis` (Haiku), correction des seuls constats medium et high réels par le même agent, fusion quand la CI de branche est verte. `reviewer` (Opus) seulement sur défaut sérieux. Opus pour le développement de 7.1 (plein écran, repli iPhone) et en reprise après deux échecs Sonnet.
+- Enchaînement par story (bascule Antigravity, 2026-12-30) : développement principal sous **Antigravity** via `agent-cost-kit` — lire `REVIEW.md` en priorité ; petit correctif clair (<= 3 fichiers, sans risque) en `dev-story` direct ; sinon fiche courte → `dev-story` (`Gemini Helium (Medium)`, ou `inherit` si contrat transverse à risque) → `second-avis` (`Gemini Helium (Medium)`) → `reviewer` (chaîne hybride `A1` avec **Claude Code CLI** en revue Opus / second avis ponctuel, ou `R-AGY` natif Antigravity). Fusion quand la CI de branche est verte. *(Historique des Epics 1–7 avant 2026-12-30 : chaîne Claude Code Sonnet / Haiku / Opus.)*
 - Vérification Chrome de l'orchestrateur sur la page réelle pour les stories d'interface (5.5, 5.7, 7.1, 6.2).
 - **Poste (Anaël, 2026-11-04) : le run se poursuit sur le PC 2** (RTX 3060 Laptop 6 Go, Windows 11), GPU disponible. Le PC 1 (RTX 3050 8 Go) sert aux bancs SLM d'Anaël : plus aucun développement ni inférence sur ce poste-là. Voir « Passation vers le PC 2 ».
 - Suite complète : la CI de branche (3 OS × 3 moteurs) ; en local, lint, types, tests unitaires ciblés et au plus un fichier E2E.
@@ -262,3 +262,4 @@ Ordre de reprise :
 - 2026-12-21 11:34 · 5.11 · review · Opus : point central confirmé (aucune suppression d'un modèle sans confirmation) ; medium corrigé (refus retenu seulement si le rejeu sans think réussit) ; E2E case à cocher sous WebKit macOS (Alt+Tab) · d683b84
 - 2026-12-21 11:34 · 5.11 · CI · verte 10/10 (macOS Chromium relancé, sans runner) · d683b84
 - 2026-12-21 11:34 · 5.11 · fusion · PR #49 fusionnée (accord d'Anaël sur CI verte) · 4832702
+- 2026-12-30 · run · décision · Bascule du développement principal sous Antigravity (Claude Code en CLI en contribution ponctuelle) ; maintien des 4 tags de release (`v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.3.0`) ; préparation de l'étape 1 (`REVIEW.md`, mise à jour du cahier de recette, simulation du ménage des branches) ·
